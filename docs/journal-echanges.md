@@ -141,6 +141,20 @@ rester bloqué « en cours ». C'est ce point, pas la capacité de Chrome à
 s'afficher (déjà acquise), qui conditionne la suite (liens profonds Google
 Photos, gestes distants, interaction de Jean).
 
+**Piste étudiée le 12/12, pas encore tranchée** : à la demande de
+l'utilisateur, étude d'une architecture plus simple en remplacement (ou en
+complément) du bureau distant — un `WebView` affiché directement dans
+`IncomingCallActivity` (pas une vraie app externe sur `VirtualDisplay`),
+piloté depuis le PWA par gestes synthétiques et clavier distant (texte
+injecté en JS dans le champ actif). Détail complet et comparaison avec le
+§4.3 : `docs/architecture-diaporama-galeries.md` §4.4. Élimine la boîte de
+dialogue `MediaProjection` et la « zone grise » de lancement d'app tierce ;
+coûte la capacité à piloter une vraie app installée (Google Photos avec
+compte connecté, Chrome avec son historique) — web uniquement. Piste à
+vérifier : un lien de **partage** Google Photos (album public) pourrait
+couvrir l'usage réel sans connexion Google ni Chrome. Aucun code écrit,
+direction à confirmer avec l'utilisateur avant de continuer.
+
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
   d'accueil (`Recueil`/`OrdonnanceurPhotos`) n'est pas touchée, elle marche

@@ -116,6 +116,95 @@ Jean** (Google Photos, Chrome, le futur visualiseur IIIF) :
   API Google (OAuth, jetons…) — on pilote l'app déjà installée et déjà
   connectée. Voir §9.
 
+### 4.4 Étudiée après le premier essai réel (12/12) — un WebView local plutôt qu'une app externe
+
+Le premier essai réel du §4.3 (Chrome lancé sur un `VirtualDisplay`) a
+confirmé que le lancement fonctionne, mais a aussi révélé deux pannes bien
+réelles, corrigées depuis mais révélatrices : le bouton Accueil fait sortir
+de l'écran d'appel sans le terminer (corrigé par un blocage kiosque — actif
+seulement en production — et un filet de sécurité générique), et tout
+repose sur une boîte de dialogue système (consentement `MediaProjection`) à
+chaque session. Trois mécanismes système s'enchaînent (`MediaProjection`,
+`VirtualDisplay`, lancement d'activité tierce sur un display qu'on a
+soi-même créé) pour un besoin qui, dans beaucoup de cas, est juste « montrer
+une page web et permettre d'y taper/cliquer à distance ».
+
+**Proposition plus simple, étudiée à la demande de l'utilisateur** : au lieu
+de piloter une app externe (Chrome) via `VirtualDisplay`, afficher un
+`WebView` **directement dans la mise en page de `IncomingCallActivity`**,
+dans la même bande « application » que prévue au §5 — exactement comme le
+futur visualiseur IIIF (Compose), pas comme Chrome. Piloté depuis le PWA
+avec des gestes synthétiques et un clavier distant.
+
+**Précision de vocabulaire** : pas un vrai `<iframe>` HTML imbriqué dans une
+page — beaucoup de sites refusent d'être encadrés ainsi
+(`X-Frame-Options`/CSP `frame-ancestors`, Google compris). Le `WebView`
+**navigue directement** vers l'URL demandée (comme un navigateur plein
+écran, mais confiné à la bande réservée) : même résultat visuel, aucun site
+ne peut s'y opposer.
+
+**Ce que ça élimine, par rapport au §4.3** :
+- Plus de boîte de dialogue système à chaque session (`MediaProjection`) —
+  le `WebView` est un simple composant de notre propre fenêtre, aucune
+  permission à redemander.
+- Plus de `VirtualDisplay` ni de « zone grise » de lancement d'app tierce —
+  rien de comparable à contourner.
+- Plus de risque lié au bouton Accueil **spécifique à ce mécanisme** :
+  comme pour l'IIIF, le `WebView` vit dans notre propre Activity, sur
+  l'écran par défaut, jamais sur un display séparé. Le filet de sécurité
+  générique ajouté le 12/12 (raccrocher si l'écran d'appel est abandonné)
+  reste utile pour tout abandon d'appel, mais plus rien dans *ce*
+  mécanisme-ci n'en crée l'occasion.
+- Les gestes de Jean touchent directement le `WebView` (c'est une vue
+  normale de notre fenêtre) — pas besoin de faire accepter des événements
+  tactiles de deux origines à un `VirtualDisplay` séparé, comme au §7.
+
+**Ce que ça coûte** :
+- **Web uniquement** : plus question de piloter une vraie app installée
+  (Google Photos, Chrome avec ses propres onglets/historique) — seulement
+  des pages web. Perd la piste « Chrome/Google Arts & Culture comme
+  n'importe quelle app installée » du §3 ; garde celle des galeries et
+  pages publiques.
+- **Connexion Google toujours bloquée** (même raison qu'au §4.1) : un compte
+  Google ne peut pas se connecter dans ce `WebView`. **Mais** un lien de
+  **partage** Google Photos (album rendu public par son propriétaire) est
+  une simple page web consultable SANS connexion — à vérifier, mais si
+  c'est le cas, ce `WebView` couvrirait quand même l'usage « montrer
+  l'album de vacances du proche », sans avoir besoin du compte Google de
+  la tablette ni de Chrome.
+- **Clavier distant** : le plus simple et le plus robuste est d'injecter le
+  texte par JavaScript dans le champ actuellement actif
+  (`document.activeElement.value = …` + événement `input`), plutôt que de
+  simuler de vraies frappes clavier (`dispatchKeyEvent`) — fiable pour un
+  champ de recherche ou un formulaire simple, pas pour un éditeur de texte
+  riche piloté en JS (rare pour l'usage visé ici).
+- **Gestes** : un tap et un défilement s'injectent nativement
+  (`dispatchTouchEvent`) ; un pincement-zoom peut rester simple (boutons
+  zoomer/dézoomer via les contrôles natifs du `WebView`) plutôt qu'un vrai
+  pincement à deux points synthétique — suffisant pour la plupart des
+  pages, à affiner si une page précise l'exige.
+- **Aperçu PWA** : capturer le rendu d'un `WebView` matériel-accéléré par
+  `View.draw(Canvas)` est connu pour être parfois incomplet sur Android ;
+  `PixelCopy.request(webView, bitmap, …)` (API 24+, déjà le `minSdk` de ce
+  projet) est la voie fiable recommandée — même principe qu'au §6
+  (quelques images/seconde, pas de vidéo fluide).
+
+**Ce que ça ne remplace pas forcément** : le visualiseur IIIF (§10) reste la
+bonne voie pour les galeries haute définition zoomables — un `WebView` ne
+rejouerait pas son zoom deep-tuile aussi bien qu'un composant natif déjà
+construit pour ça. Les deux mécanismes (`WebView` pour le web « ordinaire »,
+IIIF natif pour les galeries deep-zoom) pourraient coexister dans la même
+bande « application », l'un ou l'autre monté selon le type de contenu
+demandé.
+
+**Pas encore tranché avec l'utilisateur** : si ce `WebView` remplace le
+bureau distant (§4.3/§5 tel qu'implémenté et testé le 12/12), le complète
+pour les cas où une vraie app native n'est pas nécessaire, ou les deux
+coexistent selon le raccourci choisi côté PWA. Transport (canal de données
+WebRTC, même choix qu'au §8), maquette PWA (zone de saisie clavier + bande
+de gestes) et premier cas d'usage concret restent à valider avant tout code,
+comme pour le reste de ce chantier.
+
 ## 5. Partage de l'écran, sans empiètement
 
 La tablette de Jean est installée **en portrait**. L'écran doit être
