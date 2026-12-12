@@ -206,6 +206,31 @@
           <video id="remoteVideo" autoplay playsinline></video>
           <img id="jeanSlideshow" class="jean-slideshow hidden" alt="Photo affichée chez Jean">
 
+          <!-- ═══ NAVIGATION WEB PILOTÉE À DISTANCE ═══
+
+               Voir docs/architecture-diaporama-galeries.md (§4.4). L'aperçu
+               DEVIENT la zone de pilotage : on tape ou on glisse directement
+               sur l'image pour piloter la page que Jean a sous les yeux (voir
+               app.js, brancherNavigationWeb). La vidéo de Jean reste visible
+               en vignette (remoteVideoNavPip) — on ne la perd pas, on perd
+               juste sa place principale, le temps de naviguer avec lui. -->
+          <video id="remoteVideoNavPip" class="jean-nav-pip hidden" autoplay playsinline muted></video>
+          <div id="jeanNavigationWeb" class="jean-navigation-web hidden">
+            <img id="navigationWebApercu" alt="Ce que Jean voit sur la page web" draggable="false">
+            <div class="nav-web-bar">
+              <button id="navWebBackButton" class="nav-web-btn" aria-label="Page précédente">◀</button>
+              <button id="navWebForwardButton" class="nav-web-btn" aria-label="Page suivante">▶</button>
+              <input id="navWebAddress" class="nav-web-address" type="text" inputmode="url" placeholder="Adresse ou recherche…">
+              <button id="navWebZoomOutButton" class="nav-web-btn" aria-label="Zoomer moins">−</button>
+              <button id="navWebZoomInButton" class="nav-web-btn" aria-label="Zoomer plus">+</button>
+              <button id="navWebKeyboardButton" class="nav-web-btn" aria-label="Clavier distant">⌨️</button>
+            </div>
+            <div class="nav-web-keyboard-bar hidden" id="navWebKeyboardBar">
+              <input id="navWebKeyboardInput" class="nav-web-address" type="text" placeholder="Écrire dans le champ sélectionné chez Jean…">
+              <button id="navWebKeyboardSendButton" class="nav-web-btn">Envoyer</button>
+            </div>
+          </div>
+
           <!-- Plus de zone d'information ici. Elle répliquait la date, la
                météo et le moment de la journée affichés chez Jean — sauf que
                son écran ne les montre plus dès qu'un appel se présente (voir
@@ -361,6 +386,11 @@
           <button id="switchCameraButton" class="secondary">🔄 Caméra arrière</button>
           <button id="openSettingsButton" class="secondary">⚙️ Réglages</button>
           <button id="openSlideshowButton" class="secondary">🖼️ Photos</button>
+          <!-- Sur l'écran d'appel et non dans les réglages, comme les autres
+               actions de cette barre : naviguer avec Jean se décide en pleine
+               conversation, pas en traversant un panneau. Voir
+               docs/architecture-diaporama-galeries.md (§4.4). -->
+          <button id="openNavigationWebButton" class="secondary">🌐 Naviguer avec Jean</button>
           <button id="hangupButton" class="danger">Raccrocher</button>
         </div>
       </section>

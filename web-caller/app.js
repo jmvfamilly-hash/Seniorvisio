@@ -559,6 +559,19 @@ const els = {
   slideshowStatus: el("slideshowStatus"),
   selfPreviewToggle: el("selfPreviewToggle"),
   bureauDistantToggle: el("bureauDistantToggle"),
+  openNavigationWebButton: el("openNavigationWebButton"),
+  jeanNavigationWeb: el("jeanNavigationWeb"),
+  navigationWebApercu: el("navigationWebApercu"),
+  remoteVideoNavPip: el("remoteVideoNavPip"),
+  navWebBackButton: el("navWebBackButton"),
+  navWebForwardButton: el("navWebForwardButton"),
+  navWebAddress: el("navWebAddress"),
+  navWebZoomOutButton: el("navWebZoomOutButton"),
+  navWebZoomInButton: el("navWebZoomInButton"),
+  navWebKeyboardButton: el("navWebKeyboardButton"),
+  navWebKeyboardBar: el("navWebKeyboardBar"),
+  navWebKeyboardInput: el("navWebKeyboardInput"),
+  navWebKeyboardSendButton: el("navWebKeyboardSendButton"),
   scrollSpeedSlider: el("scrollSpeedSlider"),
   captionLinesSlider: el("captionLinesSlider"),
   captionClearDelaySlider: el("captionClearDelaySlider"),
@@ -672,6 +685,8 @@ function showPane(name) {
 let recueilsPrésentables = [];
 let recueilOuvertId = null;
 let recueilRang = 0;
+/** Voir brancherNavigationWeb : vrai pendant qu'on pilote la page web de Jean. */
+let navigationWebActif = false;
 
 function showState(name) {
   ["idle", "calling", "blocked", "connected"].forEach((s) => {
@@ -699,6 +714,13 @@ function showState(name) {
     recueilOuvertId = null;
     recueilRang = 0;
     renderRecueilNav();
+    // Même raison que juste au-dessus pour le recueil : l'appel suivant ne
+    // doit pas s'ouvrir avec la navigation web encore affichée, ou pilotée
+    // vers un document d'appel qui n'existe plus.
+    navigationWebActif = false;
+    els.jeanNavigationWeb && els.jeanNavigationWeb.classList.add("hidden");
+    els.remoteVideoNavPip && els.remoteVideoNavPip.classList.add("hidden");
+    els.navWebKeyboardBar && els.navWebKeyboardBar.classList.add("hidden");
   }
 
   // Le mode « Sous-titres » ne survit pas à la fin de l'appel. Retiré ici et
@@ -1110,6 +1132,103 @@ on("selfPreviewToggle", "change", () => {
 on("bureauDistantToggle", "change", () => {
   engine.setBureauDistantMode(els.bureauDistantToggle.checked);
 });
+
+// ═══ NAVIGATION WEB PILOTÉE À DISTANCE ═══
+//
+// Voir docs/architecture-diaporama-galeries.md (§4.4). Sur l'écran d'appel
+// principal, pas dans les réglages (voir openNavigationWebButton dans
+// index.html) : contrairement au bureau distant, qui reste un test caché, ce
+// bouton-ci est la fonction elle-même.
+//
+// L'aperçu DEVIENT la zone de pilotage. Taper dessus pilote un tap chez Jean,
+// glisser pilote un défilement — jamais de boutons séparés pour ça.
+function brancherNavigationWeb() {
+  on("openNavigationWebButton", "click", () => {
+    navigationWebActif = !navigationWebActif;
+    els.jeanNavigationWeb.classList.toggle("hidden", !navigationWebActif);
+    els.remoteVideoNavPip.classList.toggle("hidden", !navigationWebActif);
+    els.openNavigationWebButton.classList.toggle("active", navigationWebActif);
+    if (!navigationWebActif) els.navWebKeyboardBar.classList.add("hidden");
+    engine.setNavigationWebMode(navigationWebActif);
+  });
+
+  /**
+   * La position d'un point dans l'IMAGE RÉELLEMENT AFFICHÉE, pas dans la
+   * boîte de l'élément : object-fit: contain laisse des bandes vides sur un
+   * côté dès que les proportions de l'aperçu diffèrent de celles de la
+   * bande chez Jean, et une coordonnée qui ignorerait ces bandes viserait
+   * systématiquement à côté.
+   */
+  function coordsNormalisées(img, clientX, clientY) {
+    const rect = img.getBoundingClientRect();
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    if (!nw || !nh || !rect.width || !rect.height) return null;
+    const échelle = Math.min(rect.width / nw, rect.height / nh);
+    const largeurAffichée = nw * échelle;
+    const hauteurAffichée = nh * échelle;
+    const décalageX = (rect.width - largeurAffichée) / 2;
+    const décalageY = (rect.height - hauteurAffichée) / 2;
+    const x = (clientX - rect.left - décalageX) / largeurAffichée;
+    const y = (clientY - rect.top - décalageY) / hauteurAffichée;
+    if (x < 0 || y < 0 || x > 1 || y > 1) return null;
+    return { x, y };
+  }
+
+  const img = els.navigationWebApercu;
+  let départ = null;
+  if (img) {
+    img.addEventListener("pointerdown", (e) => {
+      const point = coordsNormalisées(img, e.clientX, e.clientY);
+      if (!point) return;
+      départ = { ...point, t: Date.now() };
+      img.setPointerCapture(e.pointerId);
+    });
+    img.addEventListener("pointerup", (e) => {
+      if (!départ) return;
+      const point = coordsNormalisées(img, e.clientX, e.clientY) || départ;
+      const distance = Math.hypot(point.x - départ.x, point.y - départ.y);
+      const durée = Date.now() - départ.t;
+      // Un bref appui presque immobile est un tap ; tout le reste est un
+      // glissement — le seuil de distance est en fraction de l'image (0.02
+      // ≈ deux pourcents de sa largeur), pas en pixels, pour rester
+      // pertinent quel que soit l'écran du proche.
+      if (distance < 0.02 && durée < 500) {
+        engine.tapWeb(départ.x, départ.y);
+      } else {
+        engine.swipeWeb(départ.x, départ.y, point.x, point.y);
+      }
+      départ = null;
+    });
+    img.addEventListener("pointercancel", () => { départ = null; });
+  }
+
+  on("navWebBackButton", "click", () => engine.backWeb());
+  on("navWebForwardButton", "click", () => engine.forwardWeb());
+  on("navWebZoomInButton", "click", () => engine.zoomWeb("in"));
+  on("navWebZoomOutButton", "click", () => engine.zoomWeb("out"));
+
+  on("navWebAddress", "keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const valeur = els.navWebAddress.value.trim();
+    if (valeur) engine.navigateWeb(valeur);
+  });
+
+  on("navWebKeyboardButton", "click", () => {
+    els.navWebKeyboardBar.classList.toggle("hidden");
+    if (!els.navWebKeyboardBar.classList.contains("hidden")) els.navWebKeyboardInput.focus();
+  });
+
+  function envoyerTexteClavier() {
+    const texte = els.navWebKeyboardInput.value;
+    if (texte) engine.typeWeb(texte);
+  }
+  on("navWebKeyboardSendButton", "click", envoyerTexteClavier);
+  on("navWebKeyboardInput", "keydown", (e) => {
+    if (e.key === "Enter") envoyerTexteClavier();
+  });
+}
+brancherNavigationWeb();
 
 // Coupe le micro de la tablette (voir WebRtcCallEngine.listenForMicMute côté
 // Android). Sert de test décisif pour localiser un écho : s'il disparaît en
@@ -3386,6 +3505,13 @@ engine.onRecueilAffiche((rang, total) => {
   rangAffiché = rang;
   totalAffiché = total;
   renderRecueilNav();
+});
+
+// Aperçu du WebView de la tablette (voir NavigationWebController côté
+// Android et brancherNavigationWeb plus bas) : renvoyé après chaque commande,
+// jamais en continu.
+engine.onNavigationWebApercu((base64) => {
+  if (els.navigationWebApercu) els.navigationWebApercu.src = `data:image/jpeg;base64,${base64}`;
 });
 
 async function présenterRecueil(id, rang) {

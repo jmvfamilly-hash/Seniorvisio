@@ -56,6 +56,15 @@ class RealCallEngine extends CallEngine {
     this._consigneRefuséeCb = null;
     /** Dernier facingMode demandé, pour les navigateurs qui ne le rapportent pas (voir currentFacingMode). */
     this._facingModeDemandé = null;
+    /** Aperçu du WebView de la tablette (voir sendNavigationWebCommand). */
+    this._navWebApercuCb = null;
+    this._lastNavWebApercu = null;
+    // Compteur qui augmente à chaque commande envoyée (voir
+    // CallSignalingClient.CommandeNavigationWeb côté tablette) : deux appuis
+    // identiques au même endroit doivent tout de même déclencher deux
+    // notifications côté tablette, ce qu'une simple comparaison de valeur
+    // ne permettrait pas.
+    this._navWebSeq = 0;
 
     try {
       firebase.initializeApp(firebaseConfig);
@@ -519,6 +528,12 @@ class RealCallEngine extends CallEngine {
 
     const remoteStream = new MediaStream();
     document.getElementById("remoteVideo").srcObject = remoteStream;
+    // Même flux, affiché en plus dans la vignette de la navigation web (voir
+    // index.html, remoteVideoNavPip) : deux <video> peuvent partager le même
+    // MediaStream sans conflit — seule la vignette est coupée (muted), la
+    // vidéo principale reste la seule à rendre le son.
+    const vignette = document.getElementById("remoteVideoNavPip");
+    if (vignette) vignette.srcObject = remoteStream;
     pc.ontrack = (event) => {
       event.streams[0].getTracks().forEach((track) => remoteStream.addTrack(track));
     };
@@ -714,6 +729,14 @@ class RealCallEngine extends CallEngine {
             data.recueilTotalAffiche || 0
           );
         }
+      }
+      // Aperçu du WebView de la tablette, renvoyé après chaque commande (voir
+      // NavigationWebController côté Android). Comparé avant d'être rendu,
+      // comme le reste de ce listener : sans ça, chaque sous-titre publié
+      // redessinerait l'image pour rien.
+      if (data.navigationWebApercuBase64 && data.navigationWebApercuBase64 !== this._lastNavWebApercu) {
+        this._lastNavWebApercu = data.navigationWebApercuBase64;
+        this._navWebApercuCb && this._navWebApercuCb(data.navigationWebApercuBase64);
       }
       if (data.calleeErrorMessage && !this._hasReportedCalleeError) {
         this._hasReportedCalleeError = true;
@@ -913,6 +936,69 @@ class RealCallEngine extends CallEngine {
   async setBureauDistantMode(enabled) {
     await this._envoyerConsigne("bureau Android distant", { bureauDistantActif: enabled });
   }
+
+  /**
+   * Navigation web pilotée à distance (voir
+   * docs/architecture-diaporama-galeries.md, §4.4) : même bande que le
+   * bureau distant, mais un WebView ordinaire de l'app plutôt qu'une autre
+   * application sur un VirtualDisplay. Au contraire de celui-ci, piloté
+   * directement en touchant l'aperçu — voir app.js, brancherNavigationWeb.
+   */
+  async setNavigationWebMode(enabled) {
+    await this._envoyerConsigne("navigation web", { navigationWebActif: enabled });
+  }
+
+  /**
+   * Un geste ou une instruction envoyé depuis l'aperçu (voir
+   * CallSignalingClient.CommandeNavigationWeb côté tablette, qui lit les
+   * mêmes champs). `sequence` garantit que deux commandes identiques de
+   * suite sont bien reçues deux fois.
+   */
+  async _sendNavigationWebCommand(champs) {
+    this._navWebSeq += 1;
+    await this._envoyerConsigne("navigation web, commande", {
+      navigationWebCommandeType: champs.type,
+      navigationWebCommandeX: champs.xNorm ?? null,
+      navigationWebCommandeY: champs.yNorm ?? null,
+      navigationWebCommandeXFin: champs.xFinNorm ?? null,
+      navigationWebCommandeYFin: champs.yFinNorm ?? null,
+      navigationWebCommandeZoom: champs.zoom ?? null,
+      navigationWebCommandeTexte: champs.texte ?? null,
+      navigationWebCommandeUrl: champs.url ?? null,
+      navigationWebCommandeSeq: this._navWebSeq,
+    });
+  }
+
+  async navigateWeb(url) {
+    return this._sendNavigationWebCommand({ type: "navigate", url });
+  }
+
+  async tapWeb(xNorm, yNorm) {
+    return this._sendNavigationWebCommand({ type: "tap", xNorm, yNorm });
+  }
+
+  async swipeWeb(xNorm, yNorm, xFinNorm, yFinNorm) {
+    return this._sendNavigationWebCommand({ type: "swipe", xNorm, yNorm, xFinNorm, yFinNorm });
+  }
+
+  async zoomWeb(direction) {
+    return this._sendNavigationWebCommand({ type: "zoom", zoom: direction });
+  }
+
+  async typeWeb(texte) {
+    return this._sendNavigationWebCommand({ type: "text", texte });
+  }
+
+  async backWeb() {
+    return this._sendNavigationWebCommand({ type: "back" });
+  }
+
+  async forwardWeb() {
+    return this._sendNavigationWebCommand({ type: "forward" });
+  }
+
+  /** Aperçu JPEG (base64) renvoyé par la tablette après chaque commande. */
+  onNavigationWebApercu(callback) { this._navWebApercuCb = callback; }
 
   /**
    * Signale à la tablette que le proche est dans la même pièce que Jean :

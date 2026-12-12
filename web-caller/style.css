@@ -42,6 +42,10 @@ button {
 }
 
 button.secondary { background: #7F8C8D; }
+
+/* Repère visuel pendant que la navigation web est active (voir
+   brancherNavigationWeb dans app.js). */
+button.secondary.active { background: #2E86AB; }
 #rememberSettingsButton { margin-top: 16px; font-size: 13px; }
 button.danger { background: #C0392B; }
 
@@ -259,6 +263,82 @@ video {
 }
 
 .jean-slideshow.hidden { display: none; }
+
+/* ═══ NAVIGATION WEB PILOTÉE À DISTANCE ═══
+
+   Voir docs/architecture-diaporama-galeries.md (§4.4). L'aperçu couvre tout
+   l'espace habituel de la vidéo, comme le diaporama ; la vignette de Jean
+   (remoteVideoNavPip) se pose par-dessus, dans un coin, pour qu'on ne perde
+   pas son visage pendant qu'on navigue avec lui. */
+.jean-navigation-web {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+}
+
+.jean-navigation-web.hidden { display: none; }
+
+#navigationWebApercu {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  background: #111;
+  /* Empêche le navigateur d'interpréter le glissement comme un défilement
+     de PAGE : ce geste-là est entièrement à nous (voir brancherNavigationWeb
+     dans app.js), il doit atteindre la tablette, pas faire défiler le PWA. */
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.nav-web-bar, .nav-web-keyboard-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  background: rgba(20, 20, 20, 0.82);
+}
+
+.nav-web-keyboard-bar.hidden { display: none; }
+
+.nav-web-btn {
+  flex: none;
+  min-width: 40px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 16px;
+}
+
+.nav-web-address {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: #fff;
+  color: #101A2E;
+}
+
+.jean-nav-pip {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 92px;
+  height: 122px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  z-index: 2;
+}
+
+.jean-nav-pip.hidden { display: none; }
 
 /* Le repère de silence, dans le même esprit que chez Jean (voir
    RollingCaptionZone) : plus petit et en italique, pour se lire comme une
