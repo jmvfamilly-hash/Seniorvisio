@@ -56,6 +56,13 @@ class RealCallEngine extends CallEngine {
     this._consigneRefuséeCb = null;
     /** Dernier facingMode demandé, pour les navigateurs qui ne le rapportent pas (voir currentFacingMode). */
     this._facingModeDemandé = null;
+    // État courant de « même pièce », retenu pour l'appliquer à toute
+    // nouvelle piste vidéo obtenue en cours d'appel (voir switchCamera,
+    // _poserPisteVidéo) — sans ça, changer de caméra pendant ce mode
+    // réactivait silencieusement l'envoi vers Jean : une piste neuve issue
+    // de getUserMedia démarre toujours activée, et seule la mémoire de ce
+    // champ dit qu'elle ne devrait pas l'être.
+    this._vidéoCoupéeMêmePièce = false;
     /** Aperçu du WebView de la tablette (voir sendNavigationWebCommand). */
     this._navWebApercuCb = null;
     this._lastNavWebApercu = null;
@@ -293,6 +300,12 @@ class RealCallEngine extends CallEngine {
    * bien visible.
    */
   async _poserPisteVidéo(piste, ancienne) {
+    // Une piste neuve issue de getUserMedia démarre toujours activée : sans
+    // cette ligne, changer de caméra pendant « même pièce » réactivait
+    // silencieusement l'envoi vers Jean — constaté en test réel, la vidéo
+    // reprenait après une bascule de caméra et le restait même de retour sur
+    // la caméra d'origine (voir setSameRoomMode, _vidéoCoupéeMêmePièce).
+    if (this._vidéoCoupéeMêmePièce) piste.enabled = false;
     const émetteur = this._pc && this._pc.getSenders().find((s) => s.track && s.track.kind === "video");
     if (émetteur) await émetteur.replaceTrack(piste);
     if (ancienne) this._localStream.removeTrack(ancienne);
@@ -520,7 +533,8 @@ class RealCallEngine extends CallEngine {
     // normalement ci-dessus (ce n'est pas le mode « Sous-titres », qui la
     // demande déjà éteinte), mais rien ne sert d'envoyer ce qu'elle capte —
     // Jean ne le verra jamais (voir setSameRoomMode, même mécanisme).
-    if (initialSettings.sameRoomMode) {
+    this._vidéoCoupéeMêmePièce = !!initialSettings.sameRoomMode;
+    if (this._vidéoCoupéeMêmePièce) {
       const videoTrack = localStream.getVideoTracks()[0];
       if (videoTrack) videoTrack.enabled = false;
     }
@@ -1026,6 +1040,7 @@ class RealCallEngine extends CallEngine {
    * tout reprendre, sans reconstruire la connexion.
    */
   async setSameRoomMode(enabled) {
+    this._vidéoCoupéeMêmePièce = enabled;
     const videoTrack = this._localStream && this._localStream.getVideoTracks()[0];
     if (videoTrack) videoTrack.enabled = !enabled;
     return this._envoyerConsigne("nous sommes dans la même pièce", { sameRoomMode: enabled });
