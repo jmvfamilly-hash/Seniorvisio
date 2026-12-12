@@ -152,13 +152,14 @@ class NavigationWebController(
         val bitmap = Bitmap.createBitmap(largeur, hauteur, Bitmap.Config.ARGB_8888)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
+                // Surcharge à 3 arguments, propre aux View ordinaires (API 31+) :
+                // pas de Handler, contrairement à celles pour Surface/Window.
                 PixelCopy.request(
                     webView,
                     bitmap,
                     PixelCopy.OnPixelCopyFinishedListener { résultat ->
                         if (résultat == PixelCopy.SUCCESS) publierApercu(bitmap)
                     },
-                    apercuHandler,
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "PixelCopy refusé", e)
