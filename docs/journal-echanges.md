@@ -170,3 +170,55 @@ préférence exprimée de réutiliser les albums existants), quel compte Google
 Photos sur la tablette, si le zoom distant doit s'appliquer à la vidéo, et
 quel premier cas d'interaction de Jean construire pour valider le mécanisme
 (un vrai puzzle, ou plus simple d'abord).
+
+## Retiré le 12/12 : l'écoute permanente du micro hors appel (bips à deux tons)
+
+**Signalement** : bips de notification et bips à deux tons en validation,
+apparus avant `val133` (donc pas liés au chantier bureau distant ci-dessus —
+vérifié par `git diff` entre `val132` et la version signalée : un seul
+commit touchait l'Android entre les deux, et c'était bien le bureau distant,
+inerte sur un appel ordinaire). Diagnostic confirmé par une analyse fournie
+par l'utilisateur (mesure audio + lecture de code sur la branche
+`AssemblyAI`, jamais poussée) : le bip à deux tons est le son système
+start/end-of-utterance du `SpeechRecognizer` Android, relancé en boucle par
+`RoomPresenceService` (écoute permanente de la pièce, écran désormais
+toujours allumé) ; `AlertVolume` (seule mitigation existante) ne baissait
+que `STREAM_NOTIFICATION`, peut-être pas le bon flux.
+
+Écran blanc signalé séparément (appel PWA → tablette décroche en écran
+blanc) confirmé **sans rapport** avec le bureau distant : l'utilisateur
+n'avait pas vu/coché la case de test (probablement partagé le lien PWA de
+production au lieu de `seniorvisio-test.web.app`) — bug pré-existant, pas
+creusé davantage, le sujet ayant été éclipsé par la décision suivante.
+
+**Décision de l'utilisateur, tranchée** : *« Aucune des deux raisons n'est
+plus utile. La tablette est soumise à la mise en veille standard du
+système. Enlever complètement cette écoute. Juste ouvrir le micro pendant
+les appels distants. »* Les deux raisons d'être de `RoomPresenceService`
+(réveil de l'écran au bruit — plus de capteur de présence dédié qu'un micro
+constamment ouvert ; sous-titres de la pièce hors appel) sont abandonnées
+d'un coup.
+
+**Fait** : suppression complète de `RoomPresenceService`,
+`AndroidSpeechSession`, `AlertVolume` (plus de raison d'être),
+`RoomVoiceGate` et `CommandesVocales` (déjà du code mort, jamais
+instanciés/appelés) — et la dépendance Silero VAD (`build.gradle`,
+`settings.gradle`) qui n'existait que pour `RoomVoiceGate`. Nettoyage en
+cascade dans `MainActivity`, `IncomingCallActivity`, `BootReceiver`,
+`AdminConfig`, `AdminSettingsActivity` (+ son layout), `DeviceStatusReporter`,
+`AndroidManifest.xml`, et côté PWA (`web-caller/index.html`, `app.js`) :
+réglages de réveil au bruit, seuil, portier de voix, diagnostic d'écoute de
+la pièce, tous retirés. **Conservé** : `blockWakeAtNight`/`nightStartHour`/
+`nightEndHour` — partagés avec le blocage nocturne du diaporama photo
+(`CadenceurPhotos`/`OrdonnanceurPhotos`), sans rapport avec l'écoute de la
+pièce ; le libellé PWA a été reformulé pour refléter ce seul usage restant.
+
+**Vérifié par CI** :
+- Android (`claude/android-apk-debug-build-d3zwgj`, commit `3dc8e5e`) :
+  build validation `val134`, run `48972690813`, succès —
+  `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-48972690813/seniorvisio-validation-val134.apk`
+- PWA (`validation`, commit `3cf030b`) : déploiement `seniorvisio-test`, run
+  `48972871189`, succès — `https://seniorvisio-test.web.app`
+
+Le micro n'est désormais ouvert que pendant un appel (`WebRtcCallEngine`),
+jamais en tâche de fond.
