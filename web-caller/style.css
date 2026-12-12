@@ -320,7 +320,58 @@ video {
   touch-action: none;
   cursor: crosshair;
   user-select: none;
+  /* Légèrement assombri tant que la tablette n'a pas encore répondu au
+     dernier geste (voir .waiting plus bas) : l'image affichée correspond
+     alors encore à AVANT ce geste, et le dire évite de la lire comme le
+     résultat. */
+  transition: opacity 120ms ease;
 }
+
+#navWebViewport.waiting #navigationWebApercu { opacity: 0.55; }
+
+/* Le rond qui marque où le doigt a touché (voir afficherRippleNavWeb dans
+   app.js) — la SEULE confirmation qui arrive sans attendre l'aller-retour
+   Firestore + WebView + JPEG. Sans lui, un tap qui met une seconde ou deux à
+   se voir chez Jean se lit comme un tap qui n'a rien fait. */
+.nav-web-ripple {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin-left: -17px;
+  margin-top: -17px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+  animation: navWebRipple 450ms ease-out forwards;
+}
+
+@keyframes navWebRipple {
+  from { transform: scale(0.4); opacity: 0.9; }
+  to { transform: scale(1.7); opacity: 0; }
+}
+
+/* Repère d'attente, au centre : visible seulement pendant que .waiting est
+   posé sur #navWebViewport (voir signalerAttenteNavWeb dans app.js). */
+.nav-web-spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+  animation: navWebSpin 700ms linear infinite;
+}
+
+#navWebViewport.waiting .nav-web-spinner { opacity: 1; }
+
+@keyframes navWebSpin { to { transform: rotate(360deg); } }
 
 .nav-web-bar, .nav-web-keyboard-bar {
   display: flex;

@@ -1255,6 +1255,47 @@ function brancherNavigationWeb() {
   const DÉLAI_DOUBLE_TAP_MS = 280;
   const SEUIL_DOUBLE_TAP_PX = 36;
   const SEUIL_PAN_DISTANT_PX = 14;
+  const ATTENTE_NAV_WEB_MAX_MS = 4000;
+
+  let navWebAttenteTimer = null;
+
+  /**
+   * Montre que la tablette n'a pas encore répondu au dernier geste envoyé —
+   * à appeler juste avant chaque engine.*Web(). Jusqu'à l'aperçu suivant
+   * (voir engine.onNavigationWebApercu plus bas dans ce fichier), l'image
+   * affichée correspond encore à AVANT ce geste ; sans ce repère, l'attente
+   * (WebView qui réagit + capture + JPEG + aller-retour Firestore, souvent
+   * une seconde ou deux) se lit comme un geste resté sans effet.
+   *
+   * Filet de sécurité à ATTENTE_NAV_WEB_MAX_MS : si l'aperçu suivant n'arrive
+   * jamais (page qui ne réagit pas, geste perdu, réseau coupé), l'indicateur
+   * ne doit pas rester bloqué indéfiniment.
+   */
+  function signalerAttenteNavWeb() {
+    if (!viewport) return;
+    viewport.classList.add("waiting");
+    clearTimeout(navWebAttenteTimer);
+    navWebAttenteTimer = setTimeout(() => viewport.classList.remove("waiting"), ATTENTE_NAV_WEB_MAX_MS);
+  }
+
+  /**
+   * Le seul repère qui arrive SANS attendre l'aller-retour tablette : un
+   * rond qui apparaît exactement où le doigt a touché, et s'efface tout
+   * seul. Appelé dès qu'un tap est reconnu, avant même de savoir s'il partira
+   * vers la tablette ou s'il n'était que le premier des deux d'un double-tap
+   * (voir traiterTapNavWeb) — ce qui compte ici, c'est de confirmer le
+   * contact, pas le résultat.
+   */
+  function afficherRippleNavWeb(clientX, clientY) {
+    if (!viewport) return;
+    const rect = viewport.getBoundingClientRect();
+    const point = document.createElement("div");
+    point.className = "nav-web-ripple";
+    point.style.left = `${clientX - rect.left}px`;
+    point.style.top = `${clientY - rect.top}px`;
+    point.addEventListener("animationend", () => point.remove());
+    viewport.appendChild(point);
+  }
 
   function distanceEntre(p1, p2) { return Math.hypot(p1.x - p2.x, p1.y - p2.y); }
   function milieuEntre(p1, p2) { return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }; }
@@ -1268,6 +1309,11 @@ function brancherNavigationWeb() {
     let simpleTapEnAttente = null; // id du minuteur du tap simple retardé (voir traiterTapNavWeb)
 
     function traiterTapNavWeb(point) {
+      // Confirmation immédiate du contact, avant même de savoir ce que ce
+      // tap deviendra (voir afficherRippleNavWeb) : qu'il parte vers la
+      // tablette ou qu'il ne soit que le premier des deux d'un double-tap,
+      // le doigt a bien touché quelque chose.
+      afficherRippleNavWeb(point.clientX, point.clientY);
       // Un tap à un doigt peut être le premier des deux d'un double-tap
       // (zoom local x4) : on retarde son envoi à la tablette pour voir s'il
       // en arrive un second tout près — sans ce délai, un double-tap
@@ -1287,6 +1333,7 @@ function brancherNavigationWeb() {
       simpleTapEnAttente = setTimeout(() => {
         simpleTapEnAttente = null;
         dernierTap = null;
+        signalerAttenteNavWeb();
         engine.tapWeb(point.x, point.y);
       }, DÉLAI_DOUBLE_TAP_MS);
     }
@@ -1326,7 +1373,10 @@ function brancherNavigationWeb() {
         if (déplacement > SEUIL_PAN_DISTANT_PX) {
           const départNorm = coordsNormalisées(dernierMilieuPanDistant.x, dernierMilieuPanDistant.y);
           const finNorm = coordsNormalisées(milieuActuel.x, milieuActuel.y);
-          if (départNorm && finNorm) engine.swipeWeb(départNorm.x, départNorm.y, finNorm.x, finNorm.y);
+          if (départNorm && finNorm) {
+            signalerAttenteNavWeb();
+            engine.swipeWeb(départNorm.x, départNorm.y, finNorm.x, finNorm.y);
+          }
           dernierMilieuPanDistant = milieuActuel;
         }
       } else {
@@ -1354,6 +1404,7 @@ function brancherNavigationWeb() {
         if (déplacement < SEUIL_TAP && durée < DURÉE_TAP_MS) {
           traiterTapNavWeb(départ1Doigt);
         } else {
+          signalerAttenteNavWeb();
           engine.swipeWeb(départ1Doigt.x, départ1Doigt.y, point.x, point.y);
         }
         départ1Doigt = null;
@@ -1367,15 +1418,15 @@ function brancherNavigationWeb() {
     });
   }
 
-  on("navWebBackButton", "click", () => engine.backWeb());
-  on("navWebForwardButton", "click", () => engine.forwardWeb());
-  on("navWebZoomInButton", "click", () => engine.zoomWeb("in"));
-  on("navWebZoomOutButton", "click", () => engine.zoomWeb("out"));
+  on("navWebBackButton", "click", () => { signalerAttenteNavWeb(); engine.backWeb(); });
+  on("navWebForwardButton", "click", () => { signalerAttenteNavWeb(); engine.forwardWeb(); });
+  on("navWebZoomInButton", "click", () => { signalerAttenteNavWeb(); engine.zoomWeb("in"); });
+  on("navWebZoomOutButton", "click", () => { signalerAttenteNavWeb(); engine.zoomWeb("out"); });
 
   on("navWebAddress", "keydown", (e) => {
     if (e.key !== "Enter") return;
     const valeur = els.navWebAddress.value.trim();
-    if (valeur) engine.navigateWeb(valeur);
+    if (valeur) { signalerAttenteNavWeb(); engine.navigateWeb(valeur); }
   });
 
   on("navWebKeyboardButton", "click", () => {
@@ -1385,7 +1436,7 @@ function brancherNavigationWeb() {
 
   function envoyerTexteClavier() {
     const texte = els.navWebKeyboardInput.value;
-    if (texte) engine.typeWeb(texte);
+    if (texte) { signalerAttenteNavWeb(); engine.typeWeb(texte); }
   }
   on("navWebKeyboardSendButton", "click", envoyerTexteClavier);
   on("navWebKeyboardInput", "keydown", (e) => {
@@ -3676,6 +3727,9 @@ engine.onRecueilAffiche((rang, total) => {
 // jamais en continu.
 engine.onNavigationWebApercu((base64) => {
   if (els.navigationWebApercu) els.navigationWebApercu.src = `data:image/jpeg;base64,${base64}`;
+  // Cet aperçu répond forcément au dernier geste envoyé (voir
+  // signalerAttenteNavWeb) : l'attente est terminée.
+  if (els.navWebViewport) els.navWebViewport.classList.remove("waiting");
 });
 
 async function présenterRecueil(id, rang) {

@@ -226,6 +226,11 @@
             <video id="remoteVideoNavPip" class="nav-web-camera hidden" autoplay playsinline muted></video>
             <div id="navWebViewport" class="nav-web-viewport">
               <img id="navigationWebApercu" alt="Ce que Jean voit sur la page web" draggable="false">
+              <!-- Masqué par défaut (voir .waiting dans style.css), montré le
+                   temps qu'un geste envoyé à la tablette revienne avec un
+                   aperçu à jour : sans lui, rien ne distingue un geste reçu
+                   mais pas encore traité d'un geste perdu. -->
+              <div class="nav-web-spinner" aria-hidden="true"></div>
             </div>
             <div class="nav-web-bar">
               <button id="navWebBackButton" class="nav-web-btn" aria-label="Page précédente">◀</button>
