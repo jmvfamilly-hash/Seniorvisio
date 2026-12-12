@@ -383,6 +383,31 @@ une confirmation.**
   orientations, sans recouvrir le texte ; vidéo/page web qui s'étend bien
   jusqu'en bas quand la transcription disparaît.
 
+**Retour après essai réel du val146, photo annotée de trois flèches (12/12,
+même journée)** : *« La zone de transcription, le voyant de online et la
+fenêtre blanche du web devraient s'étendre vers le bas »* — photo en paysage
+montrant un bandeau sombre inutilisé entre la zone 3 (texte + voyant « en
+direct ») et le vrai bas de l'écran, juste au-dessus de la barre système.
+- **Cause trouvée** : `zoneStack` (la pile des trois zones, voir
+  `view_home_zones.xml`) porte `android:padding="20dp"` sur ses quatre côtés
+  — pensé pour l'écran d'accueil. Ce padding BAS réduisait d'autant la
+  hauteur disponible pour le partage proportionnel des trois zones, et donc
+  la position réelle du bas de la zone 3 — 20dp avant le vrai bord de
+  l'écran, visible une fois le bouton Raccrocher juste au-dessus.
+- **Correctif** : nouvelle fonction `supprimerPaddingBasZoneStack()`,
+  appelée uniquement sur l'écran d'appel (le padding de l'écran d'accueil
+  n'est pas touché) : remet le padding bas à 0. Agrandit la zone 3 (et le
+  voyant qu'elle porte) vers le bas, ET avance d'autant le haut de la
+  vidéo/page web (toutes deux calées sur `zones.topOfVisibleTextZones()`,
+  donc sur la position réelle — désormais plus basse — du haut de la zone
+  3). Fichier : `IncomingCallActivity.kt`, branche
+  `claude/android-apk-debug-build-d3zwgj`, commit `eace208`.
+- **Vérifié par CI** : build validation `val147`, run `49027504494`, vert —
+  `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-49027504494/seniorvisio-validation-val147.apk`
+- **Reste à confirmer en réel** : le bandeau sombre en bas de l'écran a
+  disparu (zone 3, voyant et page web vont bien jusqu'au bord), aussi bien
+  en portrait qu'en paysage.
+
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
   d'accueil (`Recueil`/`OrdonnanceurPhotos`) n'est pas touchée, elle marche
