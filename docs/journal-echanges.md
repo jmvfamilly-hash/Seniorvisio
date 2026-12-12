@@ -224,6 +224,35 @@ locale, soit comme un glissement piloté chez Jean.
   syntaxe et le déploiement, pas encore essayés à la main sur un téléphone
   pendant un vrai appel (pincement, double-tap, bascule locale/distante).
 
+**Premier essai réel (12/12) — bug trouvé et corrigé : la navigation web
+s'affichait toute seule dès la connexion.** L'utilisateur a constaté, côté
+PWA, que la zone de navigation web (blanche, vide) remplaçait directement la
+vidéo de l'appelant dès la connexion, sans avoir pressé « 🌐 Naviguer avec
+Jean » — confirmé par questions explicites (aucune adresse non plus n'avait
+été tapée, ce qui explique à lui seul le blanc une fois le mode actif, mais
+pas son activation automatique).
+- **Cause** : `IncomingCallActivity` est en `launchMode singleTask` — elle
+  peut être réutilisée d'un appel au suivant sans repasser par `onCreate()`.
+  `listenForNavigationWebActif`/`listenForBureauDistant` ne réagissent qu'à
+  un CHANGEMENT du champ Firestore ; un document d'appel tout neuf ne porte
+  pas encore ce champ, donc ne dit rien sur l'état de départ. Si la
+  navigation web était restée affichée à la fin de l'appel précédent (test
+  qui ne s'est pas terminé par un raccroché propre), elle réapparaissait
+  automatiquement sur l'appel suivant.
+- **Correctif** : `connectVideoCall()` appelle désormais explicitement
+  `afficherBureauDistant(false)` et `afficherNavigationWeb(false)` à chaque
+  connexion, pour repartir d'un état connu quelle que soit l'activité (neuve
+  ou réutilisée). Commit `ed8b9bd`, branche
+  `claude/android-apk-debug-build-d3zwgj`.
+- **Vérifié par CI** : `build-validation-apk.yml`, run `49007428651`, vert —
+  `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-49007428651/seniorvisio-validation-val143.apk`
+- **Reste à refaire en réel sur `test_tablet`** : deux appels consécutifs,
+  en activant la navigation web sur le premier puis en raccrochant sans la
+  refermer, pour confirmer qu'elle ne réapparaît plus sur le second ; et un
+  essai avec une vraie adresse tapée (ex. google.com), pour vérifier que les
+  gestes (tap/glisser/pincement/double-tap/pan) agissent bien sur une page
+  réellement chargée.
+
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
   d'accueil (`Recueil`/`OrdonnanceurPhotos`) n'est pas touchée, elle marche
