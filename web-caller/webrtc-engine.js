@@ -56,13 +56,6 @@ class RealCallEngine extends CallEngine {
     this._consigneRefuséeCb = null;
     /** Dernier facingMode demandé, pour les navigateurs qui ne le rapportent pas (voir currentFacingMode). */
     this._facingModeDemandé = null;
-    // État courant de « même pièce », retenu pour l'appliquer à toute
-    // nouvelle piste vidéo obtenue en cours d'appel (voir switchCamera,
-    // _poserPisteVidéo) — sans ça, changer de caméra pendant ce mode
-    // réactivait silencieusement l'envoi vers Jean : une piste neuve issue
-    // de getUserMedia démarre toujours activée, et seule la mémoire de ce
-    // champ dit qu'elle ne devrait pas l'être.
-    this._vidéoCoupéeMêmePièce = false;
     /** Aperçu du WebView de la tablette (voir sendNavigationWebCommand). */
     this._navWebApercuCb = null;
     this._lastNavWebApercu = null;
@@ -300,12 +293,6 @@ class RealCallEngine extends CallEngine {
    * bien visible.
    */
   async _poserPisteVidéo(piste, ancienne) {
-    // Une piste neuve issue de getUserMedia démarre toujours activée : sans
-    // cette ligne, changer de caméra pendant « même pièce » réactivait
-    // silencieusement l'envoi vers Jean — constaté en test réel, la vidéo
-    // reprenait après une bascule de caméra et le restait même de retour sur
-    // la caméra d'origine (voir setSameRoomMode, _vidéoCoupéeMêmePièce).
-    if (this._vidéoCoupéeMêmePièce) piste.enabled = false;
     const émetteur = this._pc && this._pc.getSenders().find((s) => s.track && s.track.kind === "video");
     if (émetteur) await émetteur.replaceTrack(piste);
     if (ancienne) this._localStream.removeTrack(ancienne);
@@ -529,14 +516,14 @@ class RealCallEngine extends CallEngine {
     }
     this._localStream = localStream;
     document.getElementById("localVideo").srcObject = localStream;
-    // « Même pièce » mémorisé d'un appel précédent : la caméra est demandée
-    // normalement ci-dessus (ce n'est pas le mode « Sous-titres », qui la
-    // demande déjà éteinte), mais rien ne sert d'envoyer ce qu'elle capte —
-    // Jean ne le verra jamais (voir setSameRoomMode, même mécanisme).
-    this._vidéoCoupéeMêmePièce = !!initialSettings.sameRoomMode;
-    if (this._vidéoCoupéeMêmePièce) {
-      const videoTrack = localStream.getVideoTracks()[0];
-      if (videoTrack) videoTrack.enabled = false;
+    // « Même pièce » mémorisé d'un appel précédent : seule la voix du proche
+    // est coupée dès le départ (voir setSameRoomMode, même mécanisme) — Jean
+    // l'entend déjà directement, pas la peine qu'elle revienne aussi par la
+    // tablette. La vidéo, elle, continue d'arriver normalement : rien
+    // n'empêche Jean de voir le proche assis à côté de lui.
+    if (initialSettings.sameRoomMode) {
+      const audioTrack = localStream.getAudioTracks()[0];
+      if (audioTrack) audioTrack.enabled = false;
     }
     localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
 
@@ -1016,33 +1003,27 @@ class RealCallEngine extends CallEngine {
 
   /**
    * Signale à la tablette que le proche est dans la même pièce que Jean :
-   * son de la tablette entièrement coupé (sans quoi la voix du proche lui
-   * revient en écho avec une seconde de décalage) et micro coupé aussi. Le
-   * texte, lui, continue d'être affiché — c'est même souvent la seule raison
-   * d'appeler depuis la pièce d'à côté ou depuis le fauteuil voisin.
+   * son de la tablette entièrement coupé côté Android (volume forcé à zéro,
+   * voir WebRtcCallEngine.sameRoomMode) et micro de la tablette coupé aussi
+   * — sans quoi la voix du proche lui revient en écho avec une seconde de
+   * décalage. Le texte, lui, continue d'être affiché — c'est même souvent la
+   * seule raison d'appeler depuis la pièce d'à côté ou depuis le fauteuil
+   * voisin.
    *
-   * Champ dédié plutôt qu'un simple volume à zéro : la tablette a besoin de
-   * savoir qu'elle est dans ce mode, pas seulement de recevoir un réglage
-   * qu'un curseur pourrait défaire par accident à l'écran suivant.
-   *
-   * ═══ LA VIDÉO S'ARRÊTE AUSSI, ET DES DEUX CÔTÉS ═══
-   *
-   * Ce que la tablette affiche est réglé côté Android (voir
-   * IncomingCallActivity.appliquerMêmePièceVidéo) : Jean ne voit plus le
-   * proche, qui est assis à côté de lui. Mais si le téléphone continue à
-   * filmer et à encoder pendant ce temps, la caméra reste allumée et la
-   * batterie continue de payer un flux que plus personne ne regarde.
+   * SEULE la voix du proche est coupée ICI, à la source : `track.enabled =
+   * false` sur la piste AUDIO uniquement. La vidéo n'est pas touchée — rien
+   * n'empêche Jean de voir le proche assis à côté de lui, seulement de
+   * l'entendre deux fois.
    *
    * `track.enabled = false` coupe l'ENVOI sans renégociation — exactement
    * le mécanisme déjà utilisé pour le micro côté tablette (voir
    * localAudioTrack.setEnabled). La piste existe toujours, elle cesse
-   * seulement de transporter des images ; la réactiver au décochage suffit à
+   * seulement de transporter du son ; la réactiver au décochage suffit à
    * tout reprendre, sans reconstruire la connexion.
    */
   async setSameRoomMode(enabled) {
-    this._vidéoCoupéeMêmePièce = enabled;
-    const videoTrack = this._localStream && this._localStream.getVideoTracks()[0];
-    if (videoTrack) videoTrack.enabled = !enabled;
+    const audioTrack = this._localStream && this._localStream.getAudioTracks()[0];
+    if (audioTrack) audioTrack.enabled = !enabled;
     return this._envoyerConsigne("nous sommes dans la même pièce", { sameRoomMode: enabled });
   }
 
