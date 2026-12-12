@@ -348,6 +348,41 @@ tablette montrant une page Google chargée via le pilotage à distance).**
   vidéo/page web au-dessus — ajuster `ZONE_CALL_POIDS_EN_APPEL` si l'écart
   n'est pas celui attendu (« presque une ligne »).
 
+**Retour après essai réel du val145 (12/12, même journée) — deux corrections,
+une confirmation.**
+- *« La taille de police des transcriptions est trop petite, revenir à 1 »* :
+  `ZONE_CALL_POIDS_EN_APPEL` (0,65f) rendait le texte nettement trop petit —
+  `fitTextToVisibleLines` recalcule la police sur la hauteur réelle de la
+  zone, et une zone plus basse veut dire des caractères plus petits à nombre
+  de lignes égal. Remis à `1f` (zone à sa taille d'origine, comme à
+  l'accueil) ; la fonction reste en place pour rejouer ce réglage plus tard
+  si besoin.
+- *« Le bouton raccrocher est toujours en haut au lieu d'en bas à droite de la
+  zone de transcription »* : la photo montrait la tablette en PAYSAGE, où
+  `applyOrientationLayout` plaçait encore volontairement le bouton en haut à
+  droite (ancien choix, pour ne pas recouvrir le texte qui occupait alors
+  toute la largeur). Demandé en retour : toujours en bas à droite, y compris
+  en paysage. `applyOrientationLayout` ne distingue plus les deux
+  orientations ; `réserverLargeurPourRaccrocher` s'applique désormais aussi
+  en paysage, pour que la zone 3 continue de lui laisser sa largeur sans se
+  faire recouvrir.
+- *« La vidéo et la page web doivent utiliser tout l'espace au-dessus, et
+  s'étendre quand la transcription disparaît »* : déjà le cas — vérifié dans
+  `RollingCaptionZone.hide()`/`isDisplayed`, qui notifie `onDisplayChanged`
+  dès la décision de masquer (avant même la fin du fondu), et dans
+  `HomeZonesController.topOfVisibleTextZones()`, qui ignore une zone non
+  affichée. `fitVideoAboveCaptions`/`ajusterBandeNavigationWeb` s'étendent
+  donc déjà jusqu'en bas de l'écran dès que la transcription s'efface,
+  aucun changement nécessaire.
+- **Fichiers** : `IncomingCallActivity.kt`, branche
+  `claude/android-apk-debug-build-d3zwgj`. Commit `9e3086b`.
+- **Vérifié par CI** : build validation `val146`, run `49022789163`, vert —
+  `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-49022789163/seniorvisio-validation-val146.apk`
+- **Reste à confirmer en réel** : taille de police des transcriptions revenue
+  à la normale ; bouton raccrocher en bas à droite dans les deux
+  orientations, sans recouvrir le texte ; vidéo/page web qui s'étend bien
+  jusqu'en bas quand la transcription disparaît.
+
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
   d'accueil (`Recueil`/`OrdonnanceurPhotos`) n'est pas touchée, elle marche
