@@ -432,6 +432,60 @@ deux CALCULS séparés.
 - Refactor pur, aucun changement de comportement attendu par rapport à
   `val147`.
 
+**Demande en retour (12/12, même journée)** : *« L'image de l'écran côté PWA
+lors du mode navigation distante est illisible, d'une résolution trop
+dégradée. Et la mécanique d'interaction ne fonctionne pas. En tant
+qu'ergonome expert en UX, optimise l'expérience du côté PWA. »*
+
+Investigation côté Android (`NavigationWebController.kt`) :
+- **Résolution/qualité** : l'aperçu JPEG renvoyé après chaque geste était
+  volontairement petit (420px de large, qualité 45) depuis la toute première
+  version — raisonnable pour « quelques dizaines de kilooctets, pas un flux
+  vidéo », mais bien trop sévère pour rester lisible une fois du texte de
+  page web dedans.
+- **Zoom natif cassé** : `webView.settings.setSupportZoom(true)` n'était
+  jamais posé — `zoomIn()`/`zoomOut()` (commande "zoom" venue du PWA) ne
+  faisaient donc RIEN, zoom natif Android ou pas. Trouvé en lisant le code,
+  pas rapporté explicitement mais correspond à « la mécanique ne fonctionne
+  pas ».
+- **Latence perçue** : chaîne complète d'un geste — délai anti-double-tap
+  PWA (280ms) → aller Firestore → WebView qui réagit → délai fixe de 350ms →
+  capture + JPEG → retour Firestore — facilement 1 à 2 secondes, SANS aucun
+  repère visuel entre-temps. Un geste qui met deux secondes à se voir et qui
+  ne confirme rien avant se lit comme un geste resté sans effet, même quand
+  il a bien été reçu.
+
+**Fait** :
+- Android (`NavigationWebController.kt`, branche
+  `claude/android-apk-debug-build-d3zwgj`, commit `49c57d5`) :
+  `APERCU_LARGEUR_MAX` 420→800, `APERCU_QUALITE_JPEG` 45→60 (reste de l'ordre
+  de la centaine de Kio en base64, loin du mégaoctet Firestore) ;
+  `setSupportZoom(true)` + `builtInZoomControls(true)` (+
+  `displayZoomControls(false)`, aucun bouton natif visible chez Jean — seuls
+  ceux du PWA pilotent ce zoom).
+- PWA (`web-caller/app.js`, `style.css`, `index.html`, branche `validation`,
+  commit `09b46db`) : retour visuel immédiat, posé sur les 8 points d'entrée
+  qui pilotent la tablette (tap, glissement, pan distant, précédent/suivant,
+  zoom +/-, adresse, clavier) —
+  - `afficherRippleNavWeb` : un rond apparaît exactement où le doigt touche,
+    sans attendre quoi que ce soit (seule confirmation vraiment instantanée,
+    indépendante de tout aller-retour réseau).
+  - `signalerAttenteNavWeb` : assombrit l'aperçu et montre un petit repère de
+    chargement entre l'envoi d'un geste et l'aperçu suivant qui y répond,
+    avec un filet de sécurité à 4s si l'aperçu n'arrive jamais (page qui ne
+    réagit pas, geste perdu, réseau coupé).
+- **Vérifié par CI, les deux au vert** : build validation `val149`, run
+  `49040718715` —
+  `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-49040718715/seniorvisio-validation-val149.apk` ;
+  PWA déployé sur `seniorvisio-test.web.app` (run `49040713681`, commit
+  `09b46db`).
+- **Reste à confirmer en réel** : le texte de la page web pilotée se lit
+  clairement (plus de flou) ; le zoom +/- fonctionne désormais ; chaque tap/
+  glissement montre un repère immédiat (rond au point touché) puis un
+  indicateur de chargement jusqu'au prochain aperçu. Latence intrinsèque
+  (aller-retour Firestore + capture) inchangée — reste perceptible, mais
+  n'est plus silencieuse.
+
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
   d'accueil (`Recueil`/`OrdonnanceurPhotos`) n'est pas touchée, elle marche
