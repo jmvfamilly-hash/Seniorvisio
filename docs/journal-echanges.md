@@ -96,15 +96,35 @@ viendra avec sa propre maquette). Build validation `val133` (run CI
 `48963910721`, succès) :
 `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-48963910721/seniorvisio-validation-val133.apk`
 
-**Point explicitement non vérifié, à tester sur `test_tablet`** : lancer une
-app tierce (Chrome, pas la nôtre) sur un `VirtualDisplay` qu'on crée
-nous-mêmes est une zone grise d'Android (accepté ou refusé selon version/
-fabricant) — documenté en tête de `BureauDistantController.kt`. Si ça
-échoue, la bande reste vide sans casser l'appel (voir `CallTrace`,
-catégorie « APPEL bureau distant »). C'est le résultat de cet essai qui dira
-si l'architecture retenue au §4.3 du doc tient réellement, avant d'aller
-plus loin (liens profonds Google Photos, gestes distants, interaction de
-Jean).
+**Premier essai réel sur `test_tablet` (12/12), résultat mitigé** : Chrome
+s'est bien lancé sur le `VirtualDisplay` — la zone grise d'Android n'est
+donc PAS un blocage sur ce matériel/cette version, bonne nouvelle pour le
+§4.3 de l'architecture. Mais en essayant de revenir côté tablette, la
+fenêtre pilotée n'est pas restée confinée à la bande : Seniorvisio a
+disparu, remplacé par le bureau Android puis par son propre écran
+d'accueil (l'horloge), et le PWA est resté persuadé que l'appel continuait.
+
+Diagnostic : rien à voir avec le `VirtualDisplay` lui-même — c'est le
+bouton Accueil physique, jamais désactivé pendant un appel (angle mort
+préexistant, jamais remarqué faute d'occasion : rien ne poussait à
+appuyer sur Accueil pendant un appel avant que le bureau distant donne
+cette envie bien naturelle). Accueil ramène Senior Visio sur
+`MainActivity` (son propre lanceur), mais ne termine jamais
+`IncomingCallActivity` qui reste vivant sans écran — jamais d'`onDestroy`,
+jamais de `hangUp()`, d'où la désynchronisation côté PWA.
+
+**Corrigé et vérifié par CI** : `KioskManager.startIfDeviceOwner` gagne un
+paramètre `allowHome`, à faux depuis `IncomingCallActivity` — le seul moyen
+de quitter l'écran d'appel devient sa fin réelle (raccroché, bloqué,
+connexion perdue). GLOBAL_ACTIONS (bouton Marche/Arrêt) reste disponible
+dans tous les cas. Build validation `val135`, run `48976347060`, succès :
+`https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-48976347060/seniorvisio-validation-val135.apk`
+
+**Reste à vérifier sur `test_tablet`** : refaire le même essai (lancer le
+bureau distant pendant un appel) et confirmer qu'Accueil ne fait plus rien
+pendant que l'appel est à l'écran — c'est ce comportement, pas la capacité
+de Chrome à s'afficher (déjà acquise), qui conditionne la suite (liens
+profonds Google Photos, gestes distants, interaction de Jean).
 
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
