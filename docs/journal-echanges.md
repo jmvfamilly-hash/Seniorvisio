@@ -84,6 +84,28 @@ sous-titres, avec un zoom piloté à distance depuis le PWA et répliqué sur la
 tablette. Doc d'architecture complet : `docs/architecture-diaporama-galeries.md`
 (à jour au 12/12, plan détaillé ci-dessous résumé).
 
+**Étape 2 codée et compilée (12/12)** : partage d'écran « bureau Android
+distant » dans `IncomingCallActivity` — bande dimensionnée exactement comme
+celle du recueil (`bandeDeConsultation`/`poserBande`, jamais sur les
+sous-titres), `BureauDistantController` (nouveau, `core/`) qui crée un
+`VirtualDisplay` à cette taille et y lance Chrome via
+`ActivityOptions.setLaunchDisplayId`. Activé par un nouveau champ Firestore
+`bureauDistantActif`, avec un interrupteur de test côté PWA (branche
+`validation`, commit `386bfff` — pas encore de gestion de raccourcis, ça
+viendra avec sa propre maquette). Build validation `val133` (run CI
+`48963910721`, succès) :
+`https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-48963910721/seniorvisio-validation-val133.apk`
+
+**Point explicitement non vérifié, à tester sur `test_tablet`** : lancer une
+app tierce (Chrome, pas la nôtre) sur un `VirtualDisplay` qu'on crée
+nous-mêmes est une zone grise d'Android (accepté ou refusé selon version/
+fabricant) — documenté en tête de `BureauDistantController.kt`. Si ça
+échoue, la bande reste vide sans casser l'appel (voir `CallTrace`,
+catégorie « APPEL bureau distant »). C'est le résultat de cet essai qui dira
+si l'architecture retenue au §4.3 du doc tient réellement, avant d'aller
+plus loin (liens profonds Google Photos, gestes distants, interaction de
+Jean).
+
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
   d'accueil (`Recueil`/`OrdonnanceurPhotos`) n'est pas touchée, elle marche
