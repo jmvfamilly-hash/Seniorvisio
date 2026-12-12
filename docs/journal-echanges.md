@@ -253,6 +253,26 @@ pas son activation automatique).
   gestes (tap/glisser/pincement/double-tap/pan) agissent bien sur une page
   réellement chargée.
 
+**Bug sans rapport trouvé pendant ce même essai (12/12) — « même pièce » et
+bascule de caméra.** En clarifiant l'écran noir avec l'utilisateur, il s'est
+avéré sans lien avec la navigation web : la case « 📍 Nous sommes dans la
+même pièce » était cochée (mémorisée d'un appel précédent), et l'image noire
+chez Jean était donc **voulue**. Mais basculer sur la caméra arrière
+réactivait l'envoi vidéo vers Jean, et ça persistait même de retour sur la
+caméra avant — alors que « même pièce » restait cochée tout du long.
+- **Cause** : `setSameRoomMode`/`startCall` désactivent la piste vidéo
+  (`track.enabled = false`) pour ne rien envoyer à Jean, mais `switchCamera`
+  installe une piste TOUTE NEUVE via `getUserMedia` (qui démarre toujours
+  activée) sans réappliquer cet état.
+- **Correctif** : nouvel état retenu (`_vidéoCoupéeMêmePièce`), appliqué dans
+  `_poserPisteVidéo` — point de passage unique de toute piste installée en
+  cours d'appel. Commit `d71cb67`, branche `validation`.
+- **Vérifié par CI** : `deploy-test-pwa.yml`, run `49010655601`, vert —
+  déployé sur `seniorvisio-test.web.app`.
+- **Reste à confirmer en réel** : cocher « même pièce », basculer la caméra
+  dans les deux sens, vérifier que l'image reste bien noire chez Jean tout
+  du long.
+
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
   d'accueil (`Recueil`/`OrdonnanceurPhotos`) n'est pas touchée, elle marche
