@@ -614,16 +614,12 @@ const els = {
   callEngineSelect: el("callEngineSelect"),
   engineStatus: el("engineStatus"),
   interligneSlider: el("interligneSlider"),
-  roomWakeEnabledToggle: el("roomWakeEnabledToggle"),
-  roomWakeThresholdSlider: el("roomWakeThresholdSlider"),
   blockWakeAtNightToggle: el("blockWakeAtNightToggle"),
   horlogeNumeriqueToggle: el("horlogeNumeriqueToggle"),
   sleepHoursSlider: el("sleepHoursSlider"),
-  roomListeningStatus: el("roomListeningStatus"),
   deviceHealth: el("deviceHealth"),
   transcriptionDiagnostic: el("transcriptionDiagnostic"),
   paidUsage: el("paidUsage"),
-  voiceGateToggle: el("voiceGateToggle"),
   quotaAssemblyaiSlider: el("quotaAssemblyaiSlider"),
   quotaGladiaSlider: el("quotaGladiaSlider"),
   refreshUsageButton: el("refreshUsageButton"),
@@ -1190,7 +1186,6 @@ const ADMIN_SLIDER_FIELDS = [
   ["scrollSpeedSlider", "captionScrollSpeedDp"],
   ["interligneSlider", "captionInterligne"],
   ["captionClearDelaySlider", "captionClearDelaySeconds"],
-  ["roomWakeThresholdSlider", "roomWakeThreshold"],
   // Plafonds mensuels des services payants. Le champ porte le nom du moteur
   // pour que l'ajout d'un troisième service n'oblige pas à inventer une
   // nouvelle convention (voir DeviceStatusReporter, FIELD_QUOTA_PREFIX).
@@ -1207,10 +1202,8 @@ const ADMIN_SLIDER_FIELDS = [
 
 // Mêmes réglages d'appareil, mais en tout ou rien.
 const ADMIN_TOGGLE_FIELDS = [
-  ["roomWakeEnabledToggle", "roomWakeEnabled"],
   ["blockWakeAtNightToggle", "blockWakeAtNight"],
   ["horlogeNumeriqueToggle", "horlogeNumerique"],
-  ["voiceGateToggle", "voiceGateEnabled"],
   ["speechTraceToggle", "speechTraceEnabled"],
 ];
 
@@ -1969,28 +1962,6 @@ function applyDeviceSettings(data) {
     // un champ absent veut donc dire « jamais réglé d'ici », pas « désactivé ».
     if (typeof data[field] === "boolean") els[elementKey].checked = data[field];
   }
-  // !== false et non === true : le champ est absent tant que personne n'a
-  // touché au réglage, et la tablette l'a alors à sa valeur par défaut, qui
-  // est active. Montrer la case décochée ferait croire à une fonction éteinte.
-  els.roomWakeEnabledToggle.checked = data.roomWakeEnabled !== false;
-  // Vrai par défaut côté tablette : un champ absent veut dire « jamais réglé
-  // d'ici », pas « désactivé ».
-  els.voiceGateToggle.checked = data.voiceGateEnabled !== false;
-  // Faux par défaut côté tablette, contrairement aux autres : ce mode
-  // change ce que Jean a sous les yeux, il ne s'arme pas tout seul.
-
-  // Le seuil ne se règle pas sans voir le niveau qu'il doit dépasser : la
-  // tablette republie avec son signe de vie le pic mesuré depuis le précédent,
-  // l'état de la capture et le blocage nocturne (voir
-  // DeviceStatusReporter.describeRoomListening).
-  els.roomListeningStatus.textContent = data.roomListening
-    ? `Écoute de la pièce : ${data.roomListening}`
-    : "En attente du premier signe de vie de la tablette…";
-
-  // Le diagnostic de transcription ne partait jusqu'ici que dans le document
-  // d'un appel en cours : hors appel — c'est-à-dire quand on règle justement
-  // le moteur de la pièce — il n'allait nulle part, et cet écran restait vide
-  // sans que rien n'indique pourquoi.
   els.paidUsage.textContent = data.paidUsage ? `💳 Ce mois-ci : ${data.paidUsage}` : "";
   lastDeviceDiagnostic = data.transcriptionDiagnostic || "";
   renderTranscriptionDiagnostic();
@@ -2248,7 +2219,6 @@ function renderDeviceHealth(data) {
     ["Version installée", data.appVersion || "—"],
     ["Batterie", typeof data.batteryPercent === "number" && data.batteryPercent >= 0
       ? `${data.batteryPercent} %` : "—"],
-    ["Écoute de la pièce", data.roomListening || "—"],
     ["Applications tierces", compagnes],
     // Zéro est la valeur saine. Un nombre qui grimpe dit que la tablette se
     // rétablit toute seule, mais que quelque chose coupe son écoute des
