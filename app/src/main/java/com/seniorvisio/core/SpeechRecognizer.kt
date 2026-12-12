@@ -4,24 +4,12 @@ package com.seniorvisio.core
  * Ce que doit savoir faire un moteur de reconnaissance vocale pour être
  * utilisable ici : démarrer, avaler du son, s'arrêter. Rien d'autre.
  *
- * Plusieurs implémentations, choisies selon la source du son (voir
- * TranscriptionEngine) :
+ * Deux implémentations, pour les appels uniquement — plus de micro ouvert
+ * hors appel (voir TranscriptionEngine) :
  *
- *  - AssemblyAiRealtimeTranscriber et GladiaStreamingTranscriber pour les
- *    appels — services distants, payants à la durée, nettement plus justes
- *    sur une voix quelconque que ce qu'un modèle embarqué peut faire ;
- *  - AndroidSpeechSession pour la pièce — le moteur déjà installé par
- *    Android, gratuit, sans rien à télécharger ni à charger en mémoire. Il
- *    n'écoute que le micro et ne passe donc pas par cette interface pour un
- *    appel (voir TranscriptionEngineChoice.ANDROID) — retenu pour la pièce
- *    précisément pour cette contrainte, qui l'empêche de peser sur un flux
- *    écouté des heures par jour.
- *
- * Un modèle hors-ligne embarqué (Vosk) a longtemps tenu la place de la pièce
- * ici. Retiré du projet : 1,4 Go téléchargés et chargés en mémoire ont fini
- * par mettre une tablette modeste à genoux — mémoire saturée, appel coupé en
- * plein milieu — pour un gain que la reconnaissance Android, gratuite et déjà
- * là, rendait inutile.
+ *  - AssemblyAiRealtimeTranscriber et GladiaStreamingTranscriber — services
+ *    distants, payants à la durée, nettement plus justes sur une voix
+ *    quelconque que ce qu'un modèle embarqué peut faire.
  */
 interface SpeechRecognizer {
 

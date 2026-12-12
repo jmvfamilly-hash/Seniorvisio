@@ -323,8 +323,8 @@ class TranscriptionEngine(
 
     private fun isConfigured(wanted: TranscriptionEngineChoice): Boolean = when (wanted) {
         TranscriptionEngineChoice.GLADIA -> AdminConfig(context).gladiaApiKey.isNotBlank()
-        // Jamais ici : ce moteur écoute le micro lui-même et ne passe pas par
-        // cette chaîne (voir AndroidSpeechSession, RoomPresenceService).
+        // Jamais ici : ce moteur, qui écoutait le micro de la pièce en
+        // continu, n'existe plus.
         TranscriptionEngineChoice.ANDROID -> false
         else -> AdminConfig(context).assemblyAiApiKey.isNotBlank()
     }

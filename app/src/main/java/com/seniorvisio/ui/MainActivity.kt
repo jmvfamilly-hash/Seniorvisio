@@ -31,14 +31,12 @@ import com.seniorvisio.BuildConfig
 import com.seniorvisio.R
 import com.seniorvisio.admin.AdminSettingsActivity
 import com.seniorvisio.core.AdminConfig
-import com.seniorvisio.core.AlertVolume
 import com.seniorvisio.core.CallTrace
 import com.seniorvisio.core.MiseEnVeille
 import com.seniorvisio.core.Environnement
 import com.seniorvisio.core.KioskManager
 import com.seniorvisio.core.ScreenTheme
 import com.seniorvisio.core.TimeContext
-import com.seniorvisio.core.TranscriptionSource
 import com.seniorvisio.core.PauseAppels
 import com.seniorvisio.core.RappelAidant
 import com.seniorvisio.core.UsageStats
@@ -46,7 +44,6 @@ import com.seniorvisio.service.CallListenerService
 import com.seniorvisio.recueil.Element
 import com.seniorvisio.recueil.RecueilStore
 import com.seniorvisio.service.OrdonnanceurPhotos
-import com.seniorvisio.service.RoomPresenceService
 import com.seniorvisio.signaling.CallSignalingClient
 
 /**
@@ -55,9 +52,8 @@ import com.seniorvisio.signaling.CallSignalingClient
  * pendant un appel (voir IncomingCallActivity), seul le fond change.
  *
  * Jean n'a rien à faire ni à toucher. La date, le moment de la journée et la
- * météo sont là en permanence ; ce qui se dit dans la pièce s'écrit tout seul
- * dès que quelqu'un parle (voir RoomPresenceService, lié ci-dessous) ; ce que
- * dit un proche au téléphone s'écrit tout seul dès qu'un appel démarre. Le
+ * météo sont là en permanence ; ce que dit un proche au téléphone s'écrit
+ * tout seul dès qu'un appel démarre. Le
  * bouton "Voir ce qui se dit" qui occupait la moitié de cet écran a disparu
  * avec cette bascule : il demandait à Jean de savoir qu'une fonction existait
  * et de penser à la lancer, ce qui est exactement ce qu'il faut éviter ici.
@@ -116,21 +112,6 @@ class MainActivity : AppCompatActivity() {
      * plus fréquente.
      */
     private var dernièrePalette: ScreenTheme.Palette? = null
-    // ═══ LES SOUS-TITRES DE LA PIÈCE SONT DE RETOUR, BORNÉS À L'ÉCRAN ALLUMÉ ═══
-    //
-    // Les commandes vocales et la bascule automatique sur la voix restent
-    // retirées (trop de pannes pour ce qu'elles apportaient). La transcription
-    // de la pièce, elle, revient sous une forme plus prudente : le moteur
-    // d'Android (voir RoomPresenceService.applyListeningMode) ne tourne que
-    // pendant que l'écran est allumé, jamais en continu 24h/24 — une tablette
-    // allumée en permanence passe l'essentiel de ses heures écran éteint, et
-    // c'est précisément là que ce moteur a déjà fait planter l'application
-    // une fois. Le bouton « Sous-titres » (bascule manuelle vers
-    // Transcription instantanée) reste disponible en plus, sans rapport avec
-    // ce mécanisme.
-    //
-    // S'abonne et se désabonne avec le cycle de vie de cet écran (onResume/
-    // onPause) : c'est le seul endroit qui affiche ce texte.
 
     private val screenAwakeHandler = Handler(Looper.getMainLooper())
 
@@ -281,7 +262,6 @@ class MainActivity : AppCompatActivity() {
         // mise en page calculée avant serait à refaire.
         appliquerMiseEnFormeSenior()
         hideNavigationBar()
-        applyWakeOnSoundRequest(intent)
 
         val textBuildRev = findViewById<TextView>(R.id.textBuildRev)
         textBuildRev.text = Environnement.étiquetteVersion()
@@ -391,7 +371,6 @@ class MainActivity : AppCompatActivity() {
         )
 
         ContextCompat.startForegroundService(this, Intent(this, CallListenerService::class.java))
-        ContextCompat.startForegroundService(this, Intent(this, RoomPresenceService::class.java))
         requestIgnoreBatteryOptimizations()
         requestFullScreenIntentPermission()
         registerFcmToken()
@@ -409,38 +388,6 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        applyWakeOnSoundRequest(intent)
-    }
-
-    /**
-     * Allume la dalle quand le service d'écoute a entendu du bruit dans la
-     * pièce écran éteint (voir RoomPresenceService.ensureAwake).
-     *
-     * C'est le mécanisme que le système prévoit pour ça aujourd'hui, et celui
-     * qui fonctionne déjà pour les appels entrants (voir
-     * IncomingCallActivity) — le verrou de réveil d'écran employé jusqu'ici
-     * est déprécié de longue date et a cessé d'avoir un effet sur cette
-     * tablette sans qu'une ligne de code ne change.
-     *
-     * Le drapeau est retiré dès que cet écran passe à l'arrière-plan (voir
-     * onPause) : laissé actif en permanence, la dalle se rallumerait à chaque
-     * fois que cet écran revient au premier plan, pour n'importe quelle
-     * raison — sur une tablette allumée 24h/24, de quoi ne plus jamais la
-     * laisser s'éteindre.
-     */
-    private fun applyWakeOnSoundRequest(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_WAKE_ON_SOUND, false) != true) return
-        intent.removeExtra(EXTRA_WAKE_ON_SOUND)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            )
-        }
     }
 
     /**
@@ -458,27 +405,8 @@ class MainActivity : AppCompatActivity() {
         // fait qu'une dalle rallumée par un bruit montre déjà la photo du
         // moment au lieu d'un écran vide.
         brancherGalerie()
-        // Cet écran, c'est la définition de « pas en appel » : la tablette y
-        // revient dès qu'une conversation se termine. Les alertes y
-        // descendent au plus bas, ce qui fait taire les sons du moteur de
-        // reconnaissance d'Android sans jamais interrompre l'écoute (voir
-        // AlertVolume). La sonnerie d'appel, elle, est sur le flux alarme et
-        // n'en dépend pas.
-        AlertVolume.quiet(this)
         KioskManager.startIfDeviceOwner(this, MainActivity::class.java)
         zones.onResume()
-        // Ce que le moteur d'Android entend dans la pièce, affiché zone 2 —
-        // voir RoomPresenceService.setRoomCaptionListener. Le service peut ne
-        // pas encore être là au tout premier lancement (démarrage asynchrone,
-        // voir onCreate) : sans effet dans ce cas, et le prochain onResume
-        // (retour d'un appel, du panneau admin…) s'abonnera normalement.
-        if (adminConfig.transcriptionPieceAffichee) {
-            RoomPresenceService.running?.setRoomCaptionListener(
-                onText = { text, isFinal -> zones.submitTranscription(TranscriptionSource.ROOM, text, isFinal) },
-            )
-        } else {
-            RoomPresenceService.running?.clearRoomCaptionListener()
-        }
         screenAwakeHandler.removeCallbacks(screenAwakeTicker)
         screenAwakeHandler.post(screenAwakeTicker)
         // Reflète un éventuel déblocage survenu pendant que cet écran n'était
@@ -905,7 +833,6 @@ class MainActivity : AppCompatActivity() {
         // rappel qui capture l'Activity la retiendrait en mémoire bien après sa
         // fermeture. On se débranche, et on se rebranchera à onResume.
         CallListenerService.enService?.galerie?.observateur = null
-        RoomPresenceService.running?.clearRoomCaptionListener()
         PauseAppels.clearOnChangeListener()
         super.onPause()
         zones.onPause()
@@ -913,14 +840,6 @@ class MainActivity : AppCompatActivity() {
         // Jamais d'écran forcé allumé une fois cet écran quitté : usage 24h/24,
         // risque de marquage de dalle et de chauffe sinon.
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // Voir applyWakeOnSoundRequest : le rallumage ne vaut que pour la
-        // demande qui l'a déclenché, jamais pour les retours suivants.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setTurnScreenOn(false)
-        } else {
-            @Suppress("DEPRECATION")
-            window.clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
-        }
     }
 
     override fun onDestroy() {
@@ -996,9 +915,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
-
-        /** Voir RoomPresenceService.ensureAwake : un bruit dans la pièce demande d'allumer la dalle. */
-        const val EXTRA_WAKE_ON_SOUND = "extra_wake_on_sound"
 
         private const val SCREEN_AWAKE_TICK_MS = 1_000L
 

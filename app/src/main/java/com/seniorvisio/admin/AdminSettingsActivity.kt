@@ -4,16 +4,10 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
 import android.text.InputType
 import android.webkit.WebView
 import android.widget.ArrayAdapter
@@ -35,7 +29,6 @@ import com.seniorvisio.core.CallTrace
 import com.seniorvisio.core.HomeZone
 import com.seniorvisio.core.KioskManager
 import com.seniorvisio.core.WifiConfigurator
-import com.seniorvisio.service.RoomPresenceService
 import com.seniorvisio.ui.MainActivity
 import com.seniorvisio.ui.TranscriptionLabActivity
 
@@ -52,80 +45,6 @@ class AdminSettingsActivity : AppCompatActivity() {
     private lateinit var textWifiStatus: TextView
     private lateinit var webViewCaptivePortal: WebView
     private lateinit var buttonValidateCaptivePortal: Button
-
-    private var roomService: RoomPresenceService? = null
-    private val statusHandler = Handler(Looper.getMainLooper())
-
-    /**
-     * Affiche en direct ce que fait la surveillance du son (voir
-     * RoomPresenceService.currentStatus). Rafraîchi deux fois par seconde :
-     * assez vite pour voir le niveau bouger en parlant devant la tablette,
-     * ce qui est la seule façon de régler le seuil autrement qu'au hasard.
-     */
-    private val statusTicker = object : Runnable {
-        override fun run() {
-            refreshRoomSoundStatus()
-            statusHandler.postDelayed(this, STATUS_REFRESH_MS)
-        }
-    }
-
-    private val roomConnection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            roomService = (binder as? RoomPresenceService.LocalBinder)?.getService()
-        }
-
-        override fun onServiceDisconnected(name: ComponentName?) {
-            roomService = null
-        }
-    }
-
-    private fun refreshRoomSoundStatus() {
-        val view = findViewById<TextView>(R.id.textRoomSoundStatus)
-        val status = roomService?.currentStatus()
-        if (status == null) {
-            view.text = "Service non joignable"
-            return
-        }
-        // Chaque ligne répond à une question précise qu'on se pose quand le
-        // réveil ne se déclenche pas — et une seule d'entre elles sera fausse.
-        view.text = buildString {
-            // Deux mécanismes d'écoute, deux unités. Afficher le niveau de la
-            // capture interne pendant que c'est le moteur d'Android qui écoute
-            // donnerait « 0 / seuil 3000 → sous le seuil » en permanence, y
-            // compris pendant que quelqu'un parle : de quoi conclure à un
-            // micro mort et régler le seuil à l'aveugle dans le mauvais sens.
-            val level = status.androidLevelDb
-            val threshold = status.androidThresholdDb
-            if (level != null && threshold != null) {
-                appendLine("Niveau mesuré : %.1f dB  (seuil %.1f dB)".format(level, threshold))
-                appendLine(if (level >= threshold) "  → au-dessus du seuil" else "  → sous le seuil")
-            } else {
-                appendLine("Niveau mesuré : ${status.lastRms}  (seuil ${status.threshold})")
-                appendLine(if (status.lastRms >= status.threshold) "  → au-dessus du seuil" else "  → sous le seuil")
-            }
-            appendLine("Capture micro : ${if (status.capturing) "active" else "ARRÊTÉE"}")
-            status.captureError?.let { appendLine("  ⚠️ $it") }
-            appendLine("Réveil au son : ${if (status.wakeEnabled) "activé" else "DÉSACTIVÉ"}")
-            appendLine("Réveil bloqué par la nuit : ${if (status.inNightWindow) "OUI" else "non"}")
-            appendLine("Écran allumé : ${if (status.screenOn) "oui" else "non"}")
-            appendLine("Verrou de réveil tenu : ${if (status.wakeLockHeld) "oui" else "non"}")
-            appendLine("Rallumages demandés : ${status.wakeRequests}")
-            append("Transcription en cours : ${if (status.transcribing) "oui" else "non"}")
-        }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        bindService(Intent(this, RoomPresenceService::class.java), roomConnection, Context.BIND_AUTO_CREATE)
-        statusHandler.post(statusTicker)
-    }
-
-    override fun onStop() {
-        super.onStop()
-        statusHandler.removeCallbacks(statusTicker)
-        unbindService(roomConnection)
-        roomService = null
-    }
 
     private val qrScanLauncher = registerForActivityResult(ScanContract()) { result ->
         val content = result.contents ?: return@registerForActivityResult
@@ -160,11 +79,9 @@ class AdminSettingsActivity : AppCompatActivity() {
 
         val inputAssemblyAiKey = findViewById<EditText>(R.id.inputAssemblyAiKey)
         val inputGladiaKey = findViewById<EditText>(R.id.inputGladiaKey)
-        val checkboxRoomWakeEnabled = findViewById<CheckBox>(R.id.checkboxRoomWakeEnabled)
         val checkboxBlockWakeAtNight = findViewById<CheckBox>(R.id.checkboxBlockWakeAtNight)
         val inputNightStartHour = findViewById<EditText>(R.id.inputNightStartHour)
         val inputNightEndHour = findViewById<EditText>(R.id.inputNightEndHour)
-        val inputRoomWakeThreshold = findViewById<EditText>(R.id.inputRoomWakeThreshold)
 
         inputCountdown.setText(adminConfig.countdownSeconds.toString())
         inputSleepHours.setText(adminConfig.sleepHours.toString())
@@ -172,11 +89,9 @@ class AdminSettingsActivity : AppCompatActivity() {
         inputAccess.setText(adminConfig.accessPassword)
         inputAssemblyAiKey.setText(adminConfig.assemblyAiApiKey)
         inputGladiaKey.setText(adminConfig.gladiaApiKey)
-        checkboxRoomWakeEnabled.isChecked = adminConfig.roomWakeEnabled
         checkboxBlockWakeAtNight.isChecked = adminConfig.blockWakeAtNight
         inputNightStartHour.setText(adminConfig.nightStartHour.toString())
         inputNightEndHour.setText(adminConfig.nightEndHour.toString())
-        inputRoomWakeThreshold.setText(adminConfig.roomWakeSensitivityThreshold.toString())
 
         // Ordre d'empilement des trois zones de l'écran de Jean (voir
         // HomeZone) : les six ordres possibles listés tels quels, l'ordre
@@ -212,7 +127,6 @@ class AdminSettingsActivity : AppCompatActivity() {
             adminConfig.assemblyAiApiKey = inputAssemblyAiKey.text.toString().trim()
             adminConfig.gladiaApiKey = inputGladiaKey.text.toString().trim()
             adminConfig.zoneOrder = zoneOrders[spinnerZoneOrder.selectedItemPosition]
-            adminConfig.roomWakeEnabled = checkboxRoomWakeEnabled.isChecked
             adminConfig.blockWakeAtNight = checkboxBlockWakeAtNight.isChecked
             // Une heure hors 0-23 est ignorée plutôt que rejetée : l'admin
             // corrige rarement un champ qu'il vient de quitter, et perdre les
@@ -223,9 +137,6 @@ class AdminSettingsActivity : AppCompatActivity() {
             }
             inputNightEndHour.text.toString().toIntOrNull()?.let {
                 if (it in 0..23) adminConfig.nightEndHour = it
-            }
-            inputRoomWakeThreshold.text.toString().toIntOrNull()?.let {
-                if (it > 0) adminConfig.roomWakeSensitivityThreshold = it
             }
             Toast.makeText(this, "Réglages enregistrés", Toast.LENGTH_SHORT).show()
             finish()
@@ -498,7 +409,4 @@ class AdminSettingsActivity : AppCompatActivity() {
         finish()
     }
 
-    companion object {
-        private const val STATUS_REFRESH_MS = 500L
-    }
 }

@@ -1722,12 +1722,8 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
      * l'application le détient, et sans lui le système reste libre de couper,
      * d'atténuer ou de rerouter la sortie quand un autre composant le prend.
      *
-     * Et sur CETTE tablette, un composant le prend et le rend sans arrêt : le
-     * service de reconnaissance vocale d'Android, que l'écoute de la pièce
-     * relance à chaque silence, toute la journée (voir AlertVolume, dont le
-     * commentaire décrit la même relance permanente). L'écoute est censée être
-     * suspendue pendant un appel, mais rien ne garantit qu'aucun autre
-     * composant du système ne demande le focus entre-temps.
+     * Et sur cette tablette, rien ne garantit qu'aucun autre composant du
+     * système ne demande le focus pendant un appel.
      *
      * UN SON QUI VA ET VIENT SANS LOGIQUE APPARENTE EST LA SIGNATURE EXACTE
      * de cette omission : la perte de focus coupe la sortie sous le niveau

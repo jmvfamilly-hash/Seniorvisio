@@ -2,14 +2,14 @@
 <!--
      Écran de Jean hors appel. Il n'a plus rien à faire ni à comprendre : les
      trois zones (voir view_home_zones.xml et HomeZonesController) affichent
-     d'elles-mêmes la date et la météo en permanence, les paroles de la pièce
-     dès que quelqu'un parle, et celles de l'appel dès qu'un appel démarre.
+     d'elles-mêmes la date et la météo en permanence, et celles de l'appel dès
+     qu'un appel démarre. La zone des paroles de la pièce reste en place mais
+     n'affiche plus rien : l'écoute permanente du micro hors appel a été
+     retirée, le micro n'est plus ouvert que pendant un appel.
 
      Les deux grandes cartes qui occupaient le bas de cet écran ont disparu :
-     le bouton "Voir ce qui se dit" n'a plus de raison d'être maintenant que
-     la pièce est transcrite d'elle-même (voir RoomPresenceService), et le QR
-     code qui occupait l'autre moitié n'existe plus du tout — il ouvrait le
-     PWA dans un mode simplifié qui a été retiré faute d'usage.
+     le bouton "Voir ce qui se dit" et le QR code qui ouvrait le PWA dans un
+     mode simplifié, tous deux retirés faute d'usage.
 
      Aucune couleur de fond ici : elle est posée en code selon l'heure et la
      luminosité de la pièce (voir ScreenTheme). L'écrire ici donnerait un

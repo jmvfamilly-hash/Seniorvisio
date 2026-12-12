@@ -15,7 +15,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.seniorvisio.BuildConfig
 import com.seniorvisio.service.CallListenerService
-import com.seniorvisio.service.RoomPresenceService
 import java.time.LocalDate
 import java.io.File
 
@@ -155,7 +154,6 @@ class DeviceStatusReporter(private val context: Context) {
                 FIELD_ADMIN_PIN_FINGERPRINT to adminPinFingerprint(),
                 FIELD_ACCESS_FINGERPRINT to accessFingerprint(),
                 FIELD_LISTENER_RESTARTS to échecsDÉcoute,
-                FIELD_ROOM_LISTENING to describeRoomListening(),
                 // Les mêmes messages que pendant un appel, mais lisibles hors
                 // appel : c'est là qu'on règle le moteur de la pièce, et c'est
                 // là qu'ils manquaient (voir TranscriptionDiagnostics).
@@ -251,47 +249,6 @@ class DeviceStatusReporter(private val context: Context) {
     /** Une décimale suffit : c'est un repère de réglage, pas une mesure de laboratoire. */
     private fun format1(value: Float): String = String.format(java.util.Locale.FRANCE, "%.1f", value)
 
-    /**
-     * État de l'écoute de la pièce en une phrase, jointe au signe de vie.
-     *
-     * Le réveil au son est la fonction qui échoue le plus silencieusement de
-     * toute l'application : quand il ne marche plus, rien ne l'annonce, et les
-     * trois causes possibles — capture morte, seuil trop haut, blocage
-     * nocturne — sont indiscernables de l'extérieur. Jusqu'ici il fallait
-     * marcher jusqu'à la tablette et entrer le code admin pour les départager.
-     *
-     * Le niveau remonté est le PIC depuis le dernier signe de vie, pas le
-     * niveau instantané : cinq minutes séparent deux envois, et l'instant
-     * précis où l'on mesure a toutes les chances d'être un instant de silence.
-     * Comparé au seuil, ce pic dit tout de suite si le son de la pièce
-     * atteint, ou non, de quoi réveiller l'écran.
-     */
-    private fun describeRoomListening(): String {
-        val service = RoomPresenceService.running
-            ?: return "service d'écoute non démarré"
-        val status = service.currentStatus()
-        val peak = service.consumePeakRms()
-        return buildString {
-            append(status.listeningMode)
-            status.captureError?.let { append(" ($it)") }
-            // Les deux mécanismes mesurent, mais pas dans la même unité : une
-            // valeur efficace sur 16 bits pour notre capture, des décibels
-            // relatifs pour le moteur d'Android. Chacun affiche la sienne
-            // face à son propre seuil — c'est ce qui permet de régler la
-            // sensibilité sur une mesure plutôt qu'au jugé.
-            val androidPeak = service.consumeAndroidPeakLevelDb()
-            val androidThreshold = status.androidThresholdDb
-            if (status.capturing) {
-                append(" — pic ").append(peak).append(" / seuil ").append(status.threshold)
-            } else if (androidPeak != null && androidThreshold != null) {
-                append(" — pic ").append(format1(androidPeak))
-                append(" dB / seuil ").append(format1(androidThreshold)).append(" dB")
-            }
-            if (!status.wakeEnabled) append(" — réveil désactivé")
-            if (status.inNightWindow) append(" — réveil bloqué (nuit)")
-            append(" — réveils demandés : ").append(status.wakeRequests)
-        }
-    }
 
     /**
      * Empreinte du code d'accès admin de la tablette, republiée avec le signe
@@ -589,14 +546,6 @@ class DeviceStatusReporter(private val context: Context) {
             }
         }
 
-        snapshot.getBoolean(FIELD_COMMANDES_VOCALES)?.let {
-            if (adminConfig.commandesVocalesActives != it) {
-                adminConfig.commandesVocalesActives = it
-                Log.i(TAG, "Commandes vocales : ${if (it) "actives" else "éteintes"}")
-            }
-        }
-
-
         // La police des écrans de Jean, choisie depuis le PWA.
         //
         // Validée contre l'énumération avant d'être retenue : ce document est
@@ -612,20 +561,15 @@ class DeviceStatusReporter(private val context: Context) {
             }
         }
 
-        // Plus de moteur réglable pour la pièce (voir AdminConfig.roomEngine) :
-        // un ancien document Firestore peut encore porter roomTranscriptionEngine,
-        // et c'est très bien ainsi — il n'est simplement plus lu.
+        // Plus de moteur réglable pour la pièce, l'écoute de la pièce ayant
+        // disparu : un ancien document Firestore peut encore porter
+        // roomTranscriptionEngine, et c'est très bien ainsi — il n'est
+        // simplement plus lu.
         TranscriptionEngineChoice.fromRemoteValue(snapshot.getString(FIELD_CALL_ENGINE))?.let {
             if (adminConfig.callEngine != it) {
                 adminConfig.callEngine = it
                 Log.i(TAG, "Moteur des appels réglé à distance : ${it.remoteValue}")
             }
-        }
-        snapshot.getBoolean(FIELD_ROOM_WAKE_ENABLED)?.let {
-            adminConfig.roomWakeEnabled = it
-        }
-        snapshot.getBoolean(FIELD_TRANSCRIPTION_PIECE_AFFICHEE)?.let {
-            adminConfig.transcriptionPieceAffichee = it
         }
         snapshot.getLong(FIELD_SEUIL_SANS_VIDEO_PROCHE)?.let {
             if (it > 0) adminConfig.seuilSansVideoProcheKbps = it.toInt()
@@ -644,13 +588,6 @@ class DeviceStatusReporter(private val context: Context) {
         snapshot.getString(FIELD_SIMULATION_RESEAU_PROFIL)?.let {
             adminConfig.simulationRéseauProfil = it
         }
-        snapshot.getLong(FIELD_ROOM_WAKE_THRESHOLD)?.let {
-            if (it > 0) adminConfig.roomWakeSensitivityThreshold = it.toInt()
-        }
-        snapshot.getBoolean(FIELD_VOICE_GATE_ENABLED)?.let {
-            adminConfig.voiceGateEnabled = it
-        }
-
         snapshot.getBoolean(FIELD_BLOCK_WAKE_AT_NIGHT)?.let {
             adminConfig.blockWakeAtNight = it
         }
@@ -957,7 +894,6 @@ class DeviceStatusReporter(private val context: Context) {
 
         /** Combien de minutes chaque photo de la galerie tient l'écran. */
         private const val FIELD_CADENCE_PHOTOS = "cadencePhotosMinutes"
-        private const val FIELD_COMMANDES_VOCALES = "commandesVocales"
         private const val FIELD_CAPTION_INTERLIGNE = "captionInterligne"
         private const val FIELD_CALL_ENGINE = "callTranscriptionEngine"
         private const val FIELD_HORLOGE_NUMERIQUE = "horlogeNumerique"
@@ -967,7 +903,6 @@ class DeviceStatusReporter(private val context: Context) {
         private const val FIELD_ADMIN_PIN_FINGERPRINT = "adminPinFingerprint"
         private const val FIELD_ACCESS_FINGERPRINT = "accessFingerprint"
         private const val FIELD_LISTENER_RESTARTS = "listenerRestarts"
-        private const val FIELD_ROOM_LISTENING = "roomListening"
 
         // --- Trace de reconnaissance ---
         private const val FIELD_TRACE_ENABLED = "speechTraceEnabled"
@@ -1014,16 +949,12 @@ class DeviceStatusReporter(private val context: Context) {
 
         private const val RESTART_REQUEST_CODE = 4207
         private const val RESTART_DELAY_MS = 1_500L
-        private const val FIELD_ROOM_WAKE_ENABLED = "roomWakeEnabled"
-        private const val FIELD_TRANSCRIPTION_PIECE_AFFICHEE = "transcriptionPieceAffichee"
         private const val FIELD_SEUIL_SANS_VIDEO_PROCHE = "seuilSansVideoProcheKbps"
         private const val FIELD_SEUIL_VIDEO_JEAN_MINI = "seuilVideoJeanMiniKbps"
         private const val FIELD_SEUIL_AUDIO_SEUL = "seuilAudioSeulKbps"
         private const val FIELD_SIMULATION_RESEAU_PROFIL = "simulationReseauProfil"
-        private const val FIELD_ROOM_WAKE_THRESHOLD = "roomWakeThreshold"
         private const val FIELD_BLOCK_WAKE_AT_NIGHT = "blockWakeAtNight"
         private const val FIELD_SLEEP_HOURS = "sleepHours"
-        private const val FIELD_VOICE_GATE_ENABLED = "voiceGateEnabled"
         private const val FIELD_CARE_BREAK_STATUS = "careBreakStatus"
         private const val FIELD_CARE_BREAK_ACTIVE = "careBreakActive"
         private const val FIELD_CARE_BREAK_STARTED_AT_MS = "careBreakStartedAtMs"

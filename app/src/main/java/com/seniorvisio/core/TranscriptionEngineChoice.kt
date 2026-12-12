@@ -50,19 +50,12 @@ enum class TranscriptionEngineChoice(
     GLADIA("gladia", "Gladia (en ligne, payant à la durée)", billedByDuration = true),
 
     /**
-     * La reconnaissance vocale d'Android lui-même (voir AndroidSpeechSession).
-     * Gratuite, déjà installée, sans rien à télécharger ni à charger en
-     * mémoire — c'est ce qui en fait le seul moteur retenu pour la pièce
-     * (voir AdminConfig.roomEngine), depuis le retrait de Vosk : un modèle
-     * hors-ligne de 1,4 Go a fini par mettre une tablette à genoux (mémoire
-     * saturée, appel coupé en plein milieu) sur un usage qui n'a jamais eu
-     * besoin d'un modèle aussi lourd.
-     *
-     * Contrainte qui n'est pas la nôtre : son API n'écoute que le micro, on ne
-     * peut pas lui donner un flux audio. Elle ne vaut donc QUE pour la pièce —
-     * un appel arrive par WebRTC, jamais par le micro. Choisie pour un appel,
-     * le moteur le signale et retombe sur Gladia (voir
-     * TranscriptionEngine.createRecognizerFor).
+     * La reconnaissance vocale d'Android lui-même. Servait à transcrire les
+     * paroles de la pièce hors appel, écoute aujourd'hui supprimée : jamais
+     * choisie en pratique (voir TranscriptionEngine.isConfigured). Son API
+     * n'écoute que le micro, on ne peut de toute façon pas lui donner un
+     * flux audio — choisie pour un appel, le moteur le signale et retombe
+     * sur Gladia (voir TranscriptionEngine.createRecognizerFor).
      */
     ANDROID("android", "Reconnaissance Android (pièce seulement)");
 

@@ -38,7 +38,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import com.seniorvisio.R
 import com.seniorvisio.core.AdminConfig
-import com.seniorvisio.core.AlertVolume
 import com.seniorvisio.core.BureauDistantController
 import com.seniorvisio.core.Environnement
 import com.seniorvisio.core.KioskManager
@@ -53,7 +52,6 @@ import com.seniorvisio.signaling.CallSignalingClient
 import com.seniorvisio.service.CallListenerService
 import com.seniorvisio.service.IncomingCallService
 import com.seniorvisio.service.OrdonnanceurPhotos
-import com.seniorvisio.service.RoomPresenceService
 import com.seniorvisio.service.TimedCallAlertController
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
@@ -256,25 +254,6 @@ class IncomingCallActivity : AppCompatActivity() {
         appliquerMiseEnFormeSenior()
         hideNavigationBar()
 
-        // Une demande de connexion, et le micro change de main tout de suite —
-        // pas au décrochage comme auparavant. Deux raisons :
-        //
-        //  - Le moteur de reconnaissance d'Android émet ses sons de début et
-        //    de fin d'énoncé en boucle. Les laisser tourner pendant que la
-        //    tablette sonne, c'est les mélanger à la sonnerie au moment précis
-        //    où Jean doit comprendre qu'on l'appelle.
-        //  - Un seul composant à la fois peut tenir le micro. Le rendre
-        //    maintenant plutôt qu'au décrochage laisse au système tout le
-        //    temps du décompte pour le libérer, au lieu de l'exiger dans la
-        //    seconde où WebRTC le réclame.
-        //
-        // Le prix : la zone 2 ne suit plus la pièce pendant la sonnerie. C'est
-        // assumé — pendant ces quelques secondes, ce qui compte à l'écran est
-        // qui appelle, pas ce qui se dit autour.
-        RoomPresenceService.pauseForCall(this)
-        // Un appel se présente : les alertes retrouvent leur niveau, qu'elles
-        // avaient quitté sur l'écran d'accueil (voir AlertVolume).
-        AlertVolume.normal(this)
         findViewById<TextView>(R.id.textBuildRev).text = Environnement.étiquetteVersion()
         KioskManager.startIfDeviceOwner(this)
 
@@ -684,17 +663,11 @@ class IncomingCallActivity : AppCompatActivity() {
      * réveiller toute la maison.
      *
      * Le son reste celui des notifications — discret, c'est le but — mais il
-     * est joué sur le flux ALARME et non sur celui des notifications. La
-     * distinction n'a l'air de rien et décide pourtant si un appel arrive :
-     *
-     *  - Le moteur de reconnaissance d'Android émet des bips d'alerte en
-     *    boucle qu'on ne peut faire taire qu'en baissant ce flux (voir
-     *    AlertVolume). Laisser la sonnerie dessus, c'était choisir entre des
-     *    bips toute la journée et des appels muets.
-     *  - Le flux alarme ignore le mode silencieux. Un appel qui n'émet aucun
-     *    son parce que la tablette a été mise en silencieux par une fausse
-     *    manœuvre est exactement le genre de panne que Jean ne peut ni
-     *    constater ni signaler.
+     * est joué sur le flux ALARME et non sur celui des notifications : ce
+     * flux ignore le mode silencieux. Un appel qui n'émet aucun son parce que
+     * la tablette a été mise en silencieux par une fausse manœuvre est
+     * exactement le genre de panne que Jean ne peut ni constater ni
+     * signaler.
      */
     private fun playDiscreetAlertSound() {
         try {
@@ -1779,8 +1752,7 @@ class IncomingCallActivity : AppCompatActivity() {
      * systématique multiplierait sans raison les écritures Firestore et les
      * réveils du listener d'en face.
      *
-     * La zone 2 (paroles de la pièce) est toujours vide pendant un appel — le
-     * micro appartient alors à WebRTC, et RoomPresenceService est suspendu —
+     * La zone 2 (paroles de la pièce) est toujours vide pendant un appel —
      * mais elle est publiée quand même : le jour où la tablette saura faire
      * les deux, le PWA n'aura rien à changer.
      */
@@ -1968,11 +1940,6 @@ class IncomingCallActivity : AppCompatActivity() {
         bureauDistantController.arreter()
         zones.masquerIndicateursZoneAppel()
         zones.release()
-        // L'écoute de la pièce reprend, et l'écran d'accueil qui réapparaît
-        // rebaissera les alertes (voir MainActivity.onResume) : le volume
-        // n'est pas rétabli ici, sans quoi une rotation d'écran suffirait à le
-        // faire osciller.
-        RoomPresenceService.resumeAfterCall(this)
         alertController.cancel()
         if (!callHandled && !isChangingConfigurations) {
             callHandled = true

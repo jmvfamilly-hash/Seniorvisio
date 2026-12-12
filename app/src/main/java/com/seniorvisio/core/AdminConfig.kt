@@ -22,18 +22,11 @@ class AdminConfig(context: Context) {
         get() = prefs.getBoolean(KEY_VISUAL_ALERT_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_VISUAL_ALERT_ENABLED, value).apply()
 
-    // --- Blocage du réveil de l'écran pendant la nuit (voir
-    // RoomPresenceService.ensureAwake). Désactivé par défaut : une chambre où
-    // l'on parle à trois heures du matin est justement le moment où Jean a le
-    // plus besoin de lire ce qui se dit — un soignant qui entre, quelqu'un qui
-    // l'appelle. Bloquer par défaut revenait à éteindre la fonction
-    // précisément quand elle sert le plus, et de façon invisible : rien à
-    // l'écran ne disait que c'était l'heure qui l'empêchait.
-    //
-    // À activer sur place si la lumière de la dalle finit par gêner le
+    // --- Blocage du réveil de l'écran pendant la nuit par le diaporama photo
+    // (voir CadenceurPhotos, OrdonnanceurPhotos). Désactivé par défaut. À
+    // activer sur place si la lumière de la dalle finit par gêner le
     // sommeil — ce qui dépend de la pièce et de la personne, pas d'une règle
-    // générale. Clé distincte de l'ancienne : le sens du réglage s'inverse,
-    // une valeur enregistrée sous l'ancien nom voudrait dire le contraire. ---
+    // générale. ---
     var blockWakeAtNight: Boolean
         get() = prefs.getBoolean(KEY_BLOCK_WAKE_AT_NIGHT, false)
         set(value) = prefs.edit().putBoolean(KEY_BLOCK_WAKE_AT_NIGHT, value).apply()
@@ -206,20 +199,6 @@ class AdminConfig(context: Context) {
         prefs.getInt(KEY_QUOTA_PREFIX + engine.remoteValue, DEFAULT_QUOTA_HOURS)
 
     /**
-     * Le portier de voix filtre-t-il l'ouverture des sessions payantes ?
-     *
-     * Activé par défaut, mais débrayable : un portier trop sévère se
-     * manifesterait par une transcription qui « ne marche plus », sans que
-     * rien ne le désigne. Pouvoir le couper d'un geste, à distance, est ce qui
-     * permet de trancher en trente secondes entre « le portier est trop dur »
-     * et « le moteur est en panne » — deux diagnostics qu'on ne peut pas
-     * départager autrement.
-     */
-    var voiceGateEnabled: Boolean
-        get() = prefs.getBoolean(KEY_VOICE_GATE_ENABLED, true)
-        set(value) = prefs.edit().putBoolean(KEY_VOICE_GATE_ENABLED, value).apply()
-
-    /**
      * Horloge numérique plutôt qu'à aiguilles sur l'écran d'accueil (voir
      * MainActivity, HorlogeNumerique). Faux par défaut : l'horloge à
      * aiguilles reste le choix de départ, ce réglage est l'exception que
@@ -250,27 +229,9 @@ class AdminConfig(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_ZONE_ORDER, value.joinToString(",") { it.name }).apply()
 
-    // --- Moteur de reconnaissance vocale, réglable séparément par source et
-    // modifiable à distance en cours de route (voir DeviceStatusReporter).
-    /**
-     * ═══ LA PIÈCE N'A PLUS QUE LE MOTEUR D'ANDROID, ET CE N'EST PLUS UN RÉGLAGE ═══
-     *
-     * Demandé explicitement : « ne garder pour la pièce que la reconnaissance
-     * Android déjà installée ». Ce n'était encore qu'un défaut modifiable ;
-     * c'est désormais fixe, pour la même raison qui a fait retirer Vosk du
-     * projet entier (voir TranscriptionEngineChoice.ANDROID) : un modèle
-     * hors-ligne téléchargé (Vosk), ou un service facturé à la durée
-     * (AssemblyAI, Gladia) écouté des heures par jour, n'ont plus leur place
-     * sur ce qui reste un simple niveau sonore. Gratuite, déjà installée, rien
-     * à télécharger ni à charger en mémoire — Android est la seule option qui
-     * convient à un flux permanent.
-     *
-     * Les APPELS restent réglables : leur son arrive par WebRTC, jamais par le
-     * micro, et Android ne peut donc pas les transcrire de toute façon (voir
-     * TranscriptionEngine.createRecognizerFor).
-     */
-    val roomEngine: TranscriptionEngineChoice get() = TranscriptionEngineChoice.ANDROID
-
+    // --- Moteur de reconnaissance vocale des APPELS, modifiable à distance en
+    // cours de route (voir DeviceStatusReporter). Leur son arrive par WebRTC,
+    // jamais par le micro.
     var callEngine: TranscriptionEngineChoice
         get() = TranscriptionEngineChoice.fromRemoteValue(prefs.getString(KEY_CALL_ENGINE, null))
             ?: TranscriptionEngineChoice.AUTO
@@ -301,24 +262,6 @@ class AdminConfig(context: Context) {
     var lastExecutedCommandId: String
         get() = prefs.getString(KEY_LAST_COMMAND_ID, "") ?: ""
         set(value) = prefs.edit().putString(KEY_LAST_COMMAND_ID, value).apply()
-
-    /**
-     * La transcription de la PIÈCE s'affiche-t-elle sur l'accueil ?
-     *
-     * ═══ VRAI DE NOUVEAU, ET C'EST L'ORDRE CONTRAIRE ANNONCÉ ═══
-     *
-     * Elle avait été mise de côté parce que le fil d'information occupait sa
-     * zone. Le réglage avait été gardé plutôt que le code retiré, en disant
-     * que « jusqu'à nouvel ordre » veut dire qu'un ordre contraire peut venir
-     * et ne doit pas coûter une reconstruction. Le fil est parti, l'ordre est
-     * venu, et la bascule aura effectivement coûté une ligne.
-     *
-     * Sans effet sur l'écoute de la pièce PENDANT un appel, que le proche
-     * déclenche depuis le PWA : c'est un autre chemin, et il n'est pas touché.
-     */
-    var transcriptionPieceAffichee: Boolean
-        get() = prefs.getBoolean(KEY_TRANSCRIPTION_PIECE_AFFICHEE, true)
-        set(value) = prefs.edit().putBoolean(KEY_TRANSCRIPTION_PIECE_AFFICHEE, value).apply()
 
     /**
      * Les trois seuils de débit disponible (en kb/s) qui font passer d'un
@@ -371,19 +314,6 @@ class AdminConfig(context: Context) {
      * tablette se mettrait alors dans une autre police que celle affichée.
      */
     /**
-     * Jean peut-il commander la tablette à la voix ?
-     *
-     * Actif par défaut : les trois mots reconnus doublent des boutons présents
-     * à l'écran, ils n'ouvrent donc aucun pouvoir nouveau (voir
-     * CommandesVocales).
-     *
-     * Débrayable, et c'est nécessaire : une commande qui se déclencherait à
-     * tort pendant une visite se manifesterait par « l'écran fait n'importe
-     * quoi », sans que personne puisse relier l'effet à sa cause. Pouvoir
-     * l'éteindre à distance est ce qui permet de trancher en trente secondes
-     * entre « la détection est trop permissive » et « autre chose ne va pas ».
-     */
-    /**
      * L'interligne des zones de transcription, en multiple de la hauteur de
      * ligne. De 0 à 1,5.
      *
@@ -400,10 +330,6 @@ class AdminConfig(context: Context) {
     var captionInterligne: Float
         get() = prefs.getFloat(KEY_CAPTION_INTERLIGNE, 1.5f).coerceIn(0f, 1.5f)
         set(value) = prefs.edit().putFloat(KEY_CAPTION_INTERLIGNE, value.coerceIn(0f, 1.5f)).apply()
-
-    var commandesVocalesActives: Boolean
-        get() = prefs.getBoolean(KEY_COMMANDES_VOCALES, true)
-        set(value) = prefs.edit().putBoolean(KEY_COMMANDES_VOCALES, value).apply()
 
     /**
      * L'identifiant de la galerie photo présentée sur l'écran d'accueil.
@@ -525,24 +451,6 @@ class AdminConfig(context: Context) {
         get() = prefs.getString(KEY_POLICE_SENIOR, null) ?: PoliceSenior.PAR_DÉFAUT.valeurDistante
         set(value) = prefs.edit().putString(KEY_POLICE_SENIOR, value).apply()
 
-    // --- Réveil de l'écran au moindre son de la pièce (voir RoomPresenceService) ---
-    var roomWakeEnabled: Boolean
-        get() = prefs.getBoolean(KEY_ROOM_WAKE_ENABLED, true)
-        set(value) = prefs.edit().putBoolean(KEY_ROOM_WAKE_ENABLED, value).apply()
-
-    // --- Seuil de déclenchement (RMS, échelle 0-32767) : plus petit = plus
-    // sensible. Dépend du microphone et de l'acoustique de la pièce, à
-    // ajuster sur place plutôt qu'une valeur unique valable partout.
-    //
-    // Défaut remonté de 1000 à 3000 : à 1000, un bruit de clavier à deux
-    // mètres rallumait l'écran, constaté en usage réel. Le pic mesuré est
-    // publié face au seuil dans le diagnostic (voir describeRoomListening) —
-    // c'est de là que doit venir le réglage fin, pas d'une valeur devinée. ---
-    var roomWakeSensitivityThreshold: Int
-        get() = prefs.getInt(KEY_ROOM_WAKE_THRESHOLD, 3000)
-        set(value) = prefs.edit().putInt(KEY_ROOM_WAKE_THRESHOLD, value).apply()
-
-
     fun isCurrentlyNightWindow(hourNow: Int): Boolean {
         return if (nightStartHour <= nightEndHour) {
             hourNow in nightStartHour until nightEndHour
@@ -580,7 +488,6 @@ class AdminConfig(context: Context) {
         private const val KEY_ASSEMBLYAI_API_KEY = "assemblyai_api_key"
         private const val KEY_GLADIA_API_KEY = "gladia_api_key"
         private const val KEY_QUOTA_PREFIX = "monthly_quota_hours_"
-        private const val KEY_VOICE_GATE_ENABLED = "voice_gate_enabled"
         private const val KEY_HORLOGE_NUMERIQUE = "horloge_numerique"
 
         /** Palier gratuit courant de ces services. Voir monthlyQuotaHours. */
@@ -591,8 +498,6 @@ class AdminConfig(context: Context) {
         private const val KEY_CAPTION_SCROLL_SPEED_DP = "caption_scroll_speed_dp"
         private const val KEY_CAPTION_CLEAR_DELAY_SECONDS = "caption_clear_delay_seconds"
         private const val KEY_LAST_COMMAND_ID = "last_command_id"
-        private const val KEY_ROOM_WAKE_ENABLED = "room_wake_enabled"
-        private const val KEY_TRANSCRIPTION_PIECE_AFFICHEE = "transcription_piece_affichee"
         private const val KEY_POLICE_SENIOR = "police_senior"
         private const val KEY_RECUEIL_PHOTOS = "recueil_photos"
         private const val KEY_AIDANT_NOM = "aidant_nom"
@@ -605,9 +510,7 @@ class AdminConfig(context: Context) {
         private const val KEY_AIDANT_RAPPEL_PRÉVU_LE_MS = "aidant_rappel_prevu_le_ms"
         private const val KEY_AIDANT_INDISPONIBLE_LE_MS = "aidant_indisponible_le_ms"
         private const val KEY_CADENCE_PHOTOS = "cadence_photos_minutes"
-        private const val KEY_COMMANDES_VOCALES = "commandes_vocales_actives"
         private const val KEY_CAPTION_INTERLIGNE = "caption_interligne"
-        private const val KEY_ROOM_WAKE_THRESHOLD = "room_wake_threshold"
         private const val KEY_SEUIL_SANS_VIDEO_PROCHE = "seuil_sans_video_proche_kbps"
         private const val KEY_SEUIL_VIDEO_JEAN_MINI = "seuil_video_jean_mini_kbps"
         private const val KEY_SEUIL_AUDIO_SEUL = "seuil_audio_seul_kbps"
