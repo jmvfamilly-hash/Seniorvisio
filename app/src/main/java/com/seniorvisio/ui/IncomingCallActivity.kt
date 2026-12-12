@@ -8,6 +8,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -19,12 +21,15 @@ import android.animation.ValueAnimator
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import android.widget.TextView
 import com.seniorvisio.BuildConfig
@@ -34,6 +39,7 @@ import androidx.compose.ui.platform.ComposeView
 import com.seniorvisio.R
 import com.seniorvisio.core.AdminConfig
 import com.seniorvisio.core.AlertVolume
+import com.seniorvisio.core.BureauDistantController
 import com.seniorvisio.core.Environnement
 import com.seniorvisio.core.KioskManager
 import com.seniorvisio.core.MiseEnVeille
@@ -1148,6 +1154,78 @@ class IncomingCallActivity : AppCompatActivity() {
 
     private fun ajusterBandeRecueil() = poserBande(hoteRecueil)
 
+    /**
+     * Active ou ferme le bureau Android distant demandé depuis le PWA (voir
+     * CallSignalingClient.listenForBureauDistant). Même bande que le
+     * recueil, pour la même raison : les sous-titres ne doivent jamais être
+     * recouverts.
+     */
+    private fun afficherBureauDistant(actif: Boolean) {
+        val surface = surfaceBureauDistant ?: return
+        if (!actif) {
+            surface.visibility = View.GONE
+            bureauDistantController.arreter()
+            remoteRendererRef?.visibility = View.VISIBLE
+            if (!modeSousTitres) zones.setBackground(HomeZonesController.Background.VIDEO)
+            CallTrace.record("APPEL bureau distant", "fermé")
+            return
+        }
+        surface.visibility = View.VISIBLE
+        remoteRendererRef?.visibility = View.INVISIBLE
+        zones.setBackground(HomeZonesController.Background.SLIDESHOW)
+        poserBande(surface)
+        CallTrace.record("APPEL bureau distant", "demandé")
+        if (bureauDistantEnAttenteAutorisation) return
+        bureauDistantEnAttenteAutorisation = true
+        val mpm = getSystemService(MediaProjectionManager::class.java)
+        if (mpm == null) {
+            bureauDistantEnAttenteAutorisation = false
+            CallTrace.record("APPEL bureau distant", "MediaProjectionManager indisponible")
+            return
+        }
+        demandeProjectionEcran.launch(mpm.createScreenCaptureIntent())
+    }
+
+    private fun démarrerBureauDistantAvecProjection(projection: MediaProjection) {
+        val surface = surfaceBureauDistant ?: return
+        val (_, hauteur) = bandeDeConsultation() ?: return
+        val largeur = findViewById<View>(R.id.callRoot)?.width ?: return
+        if (largeur <= 0 || hauteur <= 0) return
+        val densite = resources.displayMetrics.densityDpi
+
+        fun lancer() {
+            val vraieSurface = surface.holder?.surface ?: return
+            bureauDistantController.demarrer(projection, vraieSurface, largeur, hauteur, densite)
+        }
+
+        if (surface.holder?.surface?.isValid == true) {
+            lancer()
+        } else {
+            surface.holder?.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) = lancer()
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+                override fun surfaceDestroyed(holder: SurfaceHolder) {}
+            })
+        }
+    }
+
+    /**
+     * Rappelé chaque fois que la bande de sous-titres change de taille (voir
+     * zones.onTextZonesChanged) : le VirtualDisplay doit suivre, sans quoi
+     * l'application qu'il héberge resterait dimensionnée pour une bande qui
+     * n'existe plus.
+     */
+    private fun ajusterBandeBureauDistant() {
+        val surface = surfaceBureauDistant ?: return
+        if (surface.visibility != View.VISIBLE) return
+        poserBande(surface)
+        val (_, hauteur) = bandeDeConsultation() ?: return
+        val largeur = findViewById<View>(R.id.callRoot)?.width ?: return
+        if (largeur > 0 && hauteur > 0) {
+            bureauDistantController.redimensionner(largeur, hauteur, resources.displayMetrics.densityDpi)
+        }
+    }
+
     private fun connectVideoCall() {
         // Deux chemins mènent ici (fin du décompte et demande de connexion
         // immédiate) : sans ce garde-fou, ils pouvaient se déclencher tous les
@@ -1261,6 +1339,9 @@ class IncomingCallActivity : AppCompatActivity() {
         callEngine.listenForSelfPreviewMode { enabled ->
             runOnUiThread { localRenderer.visibility = if (enabled) View.VISIBLE else View.INVISIBLE }
         }
+        callEngine.listenForBureauDistant { actif ->
+            runOnUiThread { afficherBureauDistant(actif) }
+        }
         // Dégradation progressive selon le débit (voir CallQualityAdaptation) :
         // à partir du palier SANS_VIDEO_PROCHE, la vidéo du proche cède la
         // place à sa photo — déjà chargée et affichée à la sonnerie, voir
@@ -1334,6 +1415,7 @@ class IncomingCallActivity : AppCompatActivity() {
         zones.onTextZonesChanged = {
             fitVideoAboveCaptions()
             ajusterBandeRecueil()
+            ajusterBandeBureauDistant()
         }
         remoteRenderer.post { fitVideoAboveCaptions(animate = false) }
         connectedAtMs = System.currentTimeMillis()
@@ -1565,6 +1647,29 @@ class IncomingCallActivity : AppCompatActivity() {
      * mémoire, deux façons de changer d'image. Ils ne peuvent plus diverger.
      */
     private val hoteRecueil: ComposeView? by lazy { findViewById<ComposeView>(R.id.hoteRecueil) }
+
+    // ═══ BUREAU ANDROID DISTANT (voir docs/architecture-diaporama-galeries.md, §5) ═══
+    private val surfaceBureauDistant: SurfaceView? by lazy { findViewById<SurfaceView>(R.id.surfaceBureauDistant) }
+    private val bureauDistantController by lazy { BureauDistantController(this) }
+    private var bureauDistantEnAttenteAutorisation = false
+
+    /**
+     * L'autorisation de capture d'écran (voir MediaProjectionManager) est
+     * demandée UNE FOIS par appel, pas à chaque activation — Jean n'a jamais
+     * rien à faire, donc rien ne doit redemander quoi que ce soit pendant
+     * qu'il regarde. Si elle est refusée, la bande reste simplement vide.
+     */
+    private val demandeProjectionEcran = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { résultat ->
+        bureauDistantEnAttenteAutorisation = false
+        val data = résultat.data
+        if (résultat.resultCode != RESULT_OK || data == null) {
+            CallTrace.record("APPEL bureau distant", "autorisation de capture refusée")
+            return@registerForActivityResult
+        }
+        val mpm = getSystemService(MediaProjectionManager::class.java) ?: return@registerForActivityResult
+        val projection = mpm.getMediaProjection(résultat.resultCode, data)
+        démarrerBureauDistantAvecProjection(projection)
+    }
 
     /** Ce que la visionneuse de cet écran a sous les yeux (voir afficherRecueil). */
     private val photosRecueil = mutableStateOf<List<java.io.File>>(emptyList())
@@ -1860,6 +1965,7 @@ class IncomingCallActivity : AppCompatActivity() {
         // ne doit rien laisser tourner derrière lui.
         lecteurRecueil?.libérer()
         lecteurRecueil = null
+        bureauDistantController.arreter()
         zones.masquerIndicateursZoneAppel()
         zones.release()
         // L'écoute de la pièce reprend, et l'écran d'accueil qui réapparaît

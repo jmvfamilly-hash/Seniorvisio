@@ -103,6 +103,7 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
     private var captionModeListener: ListenerRegistration? = null
     private var micToRoomListener: ListenerRegistration? = null
     private var selfPreviewListener: ListenerRegistration? = null
+    private var bureauDistantListener: ListenerRegistration? = null
     private var forceConnectListener: ListenerRegistration? = null
     private var remoteEndedListener: ListenerRegistration? = null
     private var connectionLostCb: (() -> Unit)? = null
@@ -858,6 +859,12 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
     fun listenForSelfPreviewMode(onEnabled: (Boolean) -> Unit) {
         val id = callId ?: return
         selfPreviewListener = signaling.listenForSelfPreviewMode(id, onEnabled)
+    }
+
+    /** Écoute l'activation à distance du bureau Android distant (voir BureauDistantController). */
+    fun listenForBureauDistant(onActif: (Boolean) -> Unit) {
+        val id = callId ?: return
+        bureauDistantListener = signaling.listenForBureauDistant(id, onActif)
     }
 
     /**
@@ -2183,6 +2190,8 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
         micToRoomListener = null
         selfPreviewListener?.remove()
         selfPreviewListener = null
+        bureauDistantListener?.remove()
+        bureauDistantListener = null
         forceConnectListener?.remove()
         forceConnectListener = null
         remoteEndedListener?.remove()

@@ -394,6 +394,16 @@ class CallSignalingClient {
         listenForFieldChange(callId, { it.getBoolean(FIELD_MIC_MUTED) }, onMuted)
 
     /**
+     * Bureau Android distant activé depuis le PWA (voir
+     * docs/architecture-diaporama-galeries.md, §5) : le proche bascule une
+     * application (Chrome pour l'instant) dans la bande que se partagent
+     * d'ordinaire la vidéo et les recueils, pilotée depuis le PWA plutôt que
+     * montrée en miroir.
+     */
+    fun listenForBureauDistant(callId: String, onActif: (Boolean) -> Unit): ListenerRegistration =
+        listenForFieldChange(callId, { it.getBoolean(FIELD_BUREAU_DISTANT) }, onActif)
+
+    /**
      * L'appelant signale qu'il est dans la même pièce que Jean (voir
      * WebRtcCallEngine.listenForSameRoomMode) : le son de la tablette est
      * alors entièrement coupé, le texte continue de s'afficher.
@@ -623,6 +633,7 @@ class CallSignalingClient {
         private const val FIELD_CALLEE_ERROR = "calleeErrorMessage"
         private const val FIELD_CAPTION_DEBUG = "captionDebugMessage"
         private const val FIELD_MIC_MUTED = "tabletMicMuted"
+        private const val FIELD_BUREAU_DISTANT = "bureauDistantActif"
         private const val FIELD_SAME_ROOM_MODE = "sameRoomMode"
 
         /**

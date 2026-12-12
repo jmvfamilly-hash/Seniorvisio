@@ -119,6 +119,26 @@
         android:textSize="26sp"
         android:visibility="gone" />
 
+    <!-- ═══ BUREAU ANDROID DISTANT, PILOTÉ DEPUIS LE PWA ═══
+
+         Voir docs/architecture-diaporama-galeries.md (§5). Même bande que
+         hoteRecueil ci-dessus — sous-titres jamais recouverts — mais le
+         contenu n'est pas dessiné par cette app : c'est la surface d'un
+         VirtualDisplay (voir BureauDistantController) sur lequel une autre
+         application (Chrome pour l'instant) est lancée, pour qu'elle
+         perçoive elle-même une fenêtre de cette taille réduite et adapte sa
+         mise en page en conséquence — pas un plein écran qu'on recadrerait
+         après coup.
+
+         GONE par défaut : seulement quand le proche active ce mode depuis
+         le PWA (voir CallSignalingClient.listenForBureauDistant). -->
+    <SurfaceView
+        android:id="@+id/surfaceBureauDistant"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="top|center_horizontal"
+        android:visibility="gone" />
+
     <!-- ═══ JEAN NAVIGUE LUI-MÊME ═══
 
          Jusqu'ici, seul le proche faisait défiler les photos et les titres
