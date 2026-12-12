@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.ComposeView
 import com.seniorvisio.R
 import com.seniorvisio.core.AdminConfig
 import com.seniorvisio.core.BureauDistantController
+import com.seniorvisio.core.NavigationWebController
 import com.seniorvisio.core.Environnement
 import com.seniorvisio.core.KioskManager
 import com.seniorvisio.core.MiseEnVeille
