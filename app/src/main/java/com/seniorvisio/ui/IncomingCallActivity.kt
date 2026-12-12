@@ -167,16 +167,6 @@ class IncomingCallActivity : AppCompatActivity() {
     private var nomAppelant = "un proche"
 
     /**
-     * Vrai quand la consigne « même pièce » (voir listenForSameRoomMode)
-     * demande de cacher la vidéo du proche — qu'elle vienne du mode
-     * « Sous-titres », qui l'impose dès le départ, ou d'une case cochée en
-     * cours d'un appel vidéo ordinaire. Conservée même avant la connexion :
-     * remoteRendererRef n'existe pas encore, mais la consigne peut être
-     * connue avant (voir onCreate).
-     */
-    private var vidéoCachéeMêmePièce = false
-
-    /**
      * Le minuteur qui raccroche après un silence prolongé.
      *
      * Sans lui, un proche qui range son téléphone sans appuyer sur
@@ -425,9 +415,13 @@ class IncomingCallActivity : AppCompatActivity() {
         // et que la piste audio distante n'arrive, sans quoi la tablette
         // émet et diffuse le temps d'un aller-retour Firestore — assez pour
         // un larsen franc quand le téléphone du proche est dans la pièce.
-        callEngine.listenForSameRoomMode { enabled ->
-            runOnUiThread { appliquerMêmePièceVidéo(enabled) }
-        }
+        //
+        // Sans rappel ici : seul le son est concerné (volume forcé à zéro et
+        // micro coupé, gérés en interne par WebRtcCallEngine à partir de ce
+        // même appel) — la vidéo du proche continue de s'afficher normalement,
+        // « même pièce » ne la cache plus (voir web-caller/webrtc-engine.js,
+        // setSameRoomMode).
+        callEngine.listenForSameRoomMode()
 
         // L'appui secret de 5 s sur la barre de progression du PWA (voir
         // web-caller/app.js) écrit cette demande, et le proche peut le
@@ -1329,11 +1323,11 @@ class IncomingCallActivity : AppCompatActivity() {
         // n'a simplement aucun destinataire à l'écran, ce qui est exactement
         // la consigne. Le téléphone, lui, n'en envoie pas : le mode demande
         // le micro seul (voir webrtc-engine.js).
-        // « Même pièce » (vidéoCachéeMêmePièce) obéit à la même règle que le
-        // mode « Sous-titres » pour la visibilité, mais pas pour l'attache :
-        // un appel ordinaire où la case serait décochée plus tard doit
-        // retrouver une vidéo déjà branchée, pas la découvrir à ce moment-là.
-        remoteRenderer.visibility = if (modeSousTitres || vidéoCachéeMêmePièce) View.GONE else View.VISIBLE
+        //
+        // « Même pièce » ne touche plus cette visibilité : elle ne coupe que
+        // la voix du proche (voir web-caller/webrtc-engine.js,
+        // setSameRoomMode) — Jean continue de le voir, assis à côté de lui.
+        remoteRenderer.visibility = if (modeSousTitres) View.GONE else View.VISIBLE
         if (!modeSousTitres) callEngine.attachRenderers(localRenderer, remoteRenderer)
         // L'image entière du proche, à ses proportions réelles.
         //
@@ -1417,7 +1411,7 @@ class IncomingCallActivity : AppCompatActivity() {
         // apporter. L'inverse à l'amélioration, sans rien recharger.
         callEngine.listenForQualityPalier { palier ->
             runOnUiThread {
-                if (modeSousTitres || vidéoCachéeMêmePièce) return@runOnUiThread
+                if (modeSousTitres) return@runOnUiThread
                 val masquerVidéoProche = palier.niveau >= com.seniorvisio.core.CallQualityAdaptation.Palier.SANS_VIDEO_PROCHE.niveau
                 remoteRendererRef?.visibility = if (masquerVidéoProche) View.GONE else View.VISIBLE
                 findViewById<View>(R.id.imageCallerPhoto).visibility = if (masquerVidéoProche) View.VISIBLE else View.GONE
@@ -1529,36 +1523,11 @@ class IncomingCallActivity : AppCompatActivity() {
      * L'animation dure le temps du fondu du texte (voir RollingCaptionZone) :
      * l'image s'agrandit pendant que la phrase s'efface, en un seul geste.
      */
-    /**
-     * « Même pièce » ne coupe pas que le son : la vidéo du proche n'a pas
-     * davantage de raison de rester à l'écran quand il est assis juste à côté
-     * de Jean — la voir en double (le proche en vrai, et son image sur la
-     * tablette) n'apporte rien, et prend une place que le texte pourrait
-     * utiliser.
-     *
-     * Réagit aussi bien à l'activation qu'à la désactivation EN COURS d'un
-     * appel vidéo ordinaire (voir web-caller/app.js, case « Nous sommes dans
-     * la même pièce ») : ce n'est pas propre au mode « Sous-titres », qui
-     * l'impose dès le départ et ne le désactive jamais.
-     *
-     * attachRenderers a pu ne pas encore avoir eu lieu (consigne arrivée
-     * avant la connexion) : la valeur est retenue dans tous les cas
-     * ([vidéoCachéeMêmePièce]), et c'est connectVideoCall qui l'applique à ce
-     * moment-là.
-     */
-    private fun appliquerMêmePièceVidéo(enabled: Boolean) {
-        vidéoCachéeMêmePièce = enabled
-        val renderer = remoteRendererRef ?: return
-        renderer.visibility = if (enabled || modeSousTitres) View.GONE else View.VISIBLE
-        fitVideoAboveCaptions()
-    }
-
     private fun fitVideoAboveCaptions(animate: Boolean = true) {
-        // Aucune vidéo à loger en mode « Sous-titres », ni tant que « même
-        // pièce » la cache (voir appliquerMêmePièceVidéo) : la mesurer et
+        // Aucune vidéo à loger en mode « Sous-titres » : la mesurer et
         // l'animer consommerait une passe de mise en page à chaque phrase
         // reconnue, pour redimensionner une vue que personne ne voit.
-        if (modeSousTitres || vidéoCachéeMêmePièce) return
+        if (modeSousTitres) return
         val renderer = remoteRendererRef ?: return
         val root = findViewById<View>(R.id.callRoot) ?: return
         if (root.height == 0) return
