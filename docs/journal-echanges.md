@@ -141,19 +141,42 @@ rester bloqué « en cours ». C'est ce point, pas la capacité de Chrome à
 s'afficher (déjà acquise), qui conditionne la suite (liens profonds Google
 Photos, gestes distants, interaction de Jean).
 
-**Piste étudiée le 12/12, pas encore tranchée** : à la demande de
-l'utilisateur, étude d'une architecture plus simple en remplacement (ou en
-complément) du bureau distant — un `WebView` affiché directement dans
-`IncomingCallActivity` (pas une vraie app externe sur `VirtualDisplay`),
-piloté depuis le PWA par gestes synthétiques et clavier distant (texte
-injecté en JS dans le champ actif). Détail complet et comparaison avec le
-§4.3 : `docs/architecture-diaporama-galeries.md` §4.4. Élimine la boîte de
-dialogue `MediaProjection` et la « zone grise » de lancement d'app tierce ;
-coûte la capacité à piloter une vraie app installée (Google Photos avec
-compte connecté, Chrome avec son historique) — web uniquement. Piste à
-vérifier : un lien de **partage** Google Photos (album public) pourrait
-couvrir l'usage réel sans connexion Google ni Chrome. Aucun code écrit,
-direction à confirmer avec l'utilisateur avant de continuer.
+**Navigation web pilotée à distance — construite le 12/12, en attente de
+confirmation CI puis d'essai réel.** Suite de la piste `WebView` étudiée le
+même jour (§4.4 du doc) : un `WebView` dans `IncomingCallActivity`, à la
+place de la figure de l'appelant, piloté depuis un bouton **visible sur
+l'écran d'appel principal du PWA** (« 🌐 Naviguer avec Jean », pas une case
+cachée comme `bureauDistantToggle`). Maquette confirmée par l'utilisateur
+(canvas `https://claude.ai/artifact/PGR9nVLFWNqhntZMknWXaL`), avec deux
+précisions obtenues en chemin : les sous-titres ne changent pas (même
+taille, même mécanisme que les appels vidéo actuels), et côté PWA la vidéo
+de Jean reste visible (vignette) — elle n'est pas remplacée par l'aperçu.
+
+- **Pilotage** : l'aperçu affiché côté PWA EST la zone de pilotage — taper
+  ou glisser directement sur l'image, pas de boutons séparés. Barre
+  flottante pour précédent/suivant/adresse/zoom/clavier distant (texte
+  injecté en JS dans le champ actif, voir `NavigationWebController`).
+- **Transport, décision prise en écrivant le code (pas celle du doc) :
+  Firestore, pas un data channel WebRTC.** Aucun data channel n'existe
+  nulle part dans ce projet, et en créer un toucherait la négociation SDP
+  des deux côtés — la partie la plus fragile de `WebRtcCallEngine`,
+  couverte de corrections durement acquises. Firestore pilote déjà tout le
+  reste de façon fiable (bureau distant, recueils, volume...) ; la seule
+  règle apprise à ce sujet (« deux nombres, et aucun octet d'image »,
+  leçon de la galerie) est respectée : l'aperçu JPEG renvoyé après chaque
+  commande reste petit et n'est jamais un flux continu.
+- **Conséquence acceptée** : glisser pour faire défiler n'est pas fluide
+  comme un vrai doigt sur un écran — une image arrive après le geste, pas
+  pendant. À revoir avec un vrai data channel si cette latence s'avère
+  trop gênante en usage réel (l'architecture pour ça reste documentée au
+  §8 du doc).
+- Code : Android sur `claude/android-apk-debug-build-d3zwgj`
+  (`NavigationWebController.kt` + câblage `IncomingCallActivity`/
+  `WebRtcCallEngine`/`CallSignalingClient`) ; PWA sur `validation`
+  (`webrtc-engine.js`, `app.js`, `index.html`, `style.css`).
+- **Bureau distant (`VirtualDisplay`+Chrome)** : laissé tel quel, inchangé,
+  toujours accessible via `bureauDistantToggle`. Question de coexistence
+  vs remplacement toujours **non tranchée** avec l'utilisateur.
 
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
