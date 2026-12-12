@@ -906,6 +906,15 @@ class RealCallEngine extends CallEngine {
   }
 
   /**
+   * Bureau Android distant (voir docs/architecture-diaporama-galeries.md,
+   * §5) : étape 2 seulement, un simple interrupteur pour vérifier le partage
+   * d'écran côté tablette (Chrome fixe pour l'instant, pas de raccourcis).
+   */
+  async setBureauDistantMode(enabled) {
+    await this._envoyerConsigne("bureau Android distant", { bureauDistantActif: enabled });
+  }
+
+  /**
    * Signale à la tablette que le proche est dans la même pièce que Jean :
    * son de la tablette entièrement coupé (sans quoi la voix du proche lui
    * revient en écho avec une seconde de décalage) et micro coupé aussi. Le

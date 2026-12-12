@@ -558,6 +558,7 @@ const els = {
   sameRoomReminder: el("sameRoomReminder"),
   slideshowStatus: el("slideshowStatus"),
   selfPreviewToggle: el("selfPreviewToggle"),
+  bureauDistantToggle: el("bureauDistantToggle"),
   scrollSpeedSlider: el("scrollSpeedSlider"),
   captionLinesSlider: el("captionLinesSlider"),
   captionClearDelaySlider: el("captionClearDelaySlider"),
@@ -1105,6 +1106,13 @@ on("captionToggle", "change", () => {
 on("selfPreviewToggle", "change", () => {
   engine.setSelfPreviewMode(els.selfPreviewToggle.checked);
   saveSettings();
+});
+
+// Étape 2 seulement (voir docs/architecture-diaporama-galeries.md, §5) : pas
+// mémorisé entre appels, contrairement aux autres réglages de cette liste —
+// un test qu'on ne veut pas retrouver activé par défaut au prochain appel.
+on("bureauDistantToggle", "change", () => {
+  engine.setBureauDistantMode(els.bureauDistantToggle.checked);
 });
 
 // Coupe le micro de la tablette (voir WebRtcCallEngine.listenForMicMute côté
