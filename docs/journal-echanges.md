@@ -264,14 +264,39 @@ caméra avant — alors que « même pièce » restait cochée tout du long.
   (`track.enabled = false`) pour ne rien envoyer à Jean, mais `switchCamera`
   installe une piste TOUTE NEUVE via `getUserMedia` (qui démarre toujours
   activée) sans réappliquer cet état.
-- **Correctif** : nouvel état retenu (`_vidéoCoupéeMêmePièce`), appliqué dans
-  `_poserPisteVidéo` — point de passage unique de toute piste installée en
-  cours d'appel. Commit `d71cb67`, branche `validation`.
-- **Vérifié par CI** : `deploy-test-pwa.yml`, run `49010655601`, vert —
-  déployé sur `seniorvisio-test.web.app`.
-- **Reste à confirmer en réel** : cocher « même pièce », basculer la caméra
-  dans les deux sens, vérifier que l'image reste bien noire chez Jean tout
-  du long.
+- **Premier correctif (`d71cb67`)** : nouvel état retenu
+  (`_vidéoCoupéeMêmePièce`), appliqué dans `_poserPisteVidéo` pour que la
+  coupure vidéo survive aussi à un changement de caméra.
+
+**Correction de l'utilisateur (12/12, même journée)** : « même pièce » ne
+doit couper QUE l'audio, jamais la vidéo — Jean doit continuer à voir le
+proche assis à côté de lui, seulement ne plus l'entendre deux fois (une par
+la tablette, une en vrai). Le mécanisme de masquage vidéo n'aurait jamais dû
+exister : le libellé de la case elle-même dit depuis toujours « coupe
+complètement le son de la tablette », jamais la vidéo.
+- **PWA** (`web-caller/webrtc-engine.js`, branche `validation`) :
+  `setSameRoomMode`/`startCall` coupent maintenant la piste AUDIO du proche
+  (`getAudioTracks()[0].enabled = false`) et plus la vidéo. Retire du même
+  coup `_vidéoCoupéeMêmePièce`/le correctif `_poserPisteVidéo` ci-dessus,
+  devenu inutile (switchCamera ne touche pas à l'audio). Commit `f4368d1`.
+- **Android** (`IncomingCallActivity.kt`, branche
+  `claude/android-apk-debug-build-d3zwgj`) : retire tout le mécanisme de
+  masquage de `remoteRenderer` piloté par « même pièce »
+  (`vidéoCachéeMêmePièce`, `appliquerMêmePièceVidéo`) — la vidéo reste
+  visible, seul le mode « Sous-titres » (qui n'attache aucune surface vidéo)
+  continue de la masquer. L'audio était déjà correctement géré en interne
+  par `WebRtcCallEngine` (volume forcé à zéro, micro de la tablette coupé) à
+  partir du même champ Firestore — rien à changer de ce côté, le point
+  d'écoute est conservé (`callEngine.listenForSameRoomMode()`, sans rappel).
+  Commit `d4239e9`.
+- **Vérifié par CI, les deux au vert** : build validation `val144`, run
+  `49011802145` —
+  `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-49011802145/seniorvisio-validation-val144.apk` ;
+  PWA déployé sur `seniorvisio-test.web.app` (commit `f4368d1`).
+- **Reste à confirmer en réel** : cocher « même pièce », parler — s'assurer
+  que le son de la tablette reste coupé — et vérifier que l'image du proche
+  continue bien de s'afficher chez Jean, y compris après une bascule de
+  caméra dans les deux sens.
 
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
