@@ -1,4 +1,4 @@
-# Diaporama pendant un appel — refonte et galeries (IIIF, Google Photos/Drive)
+# Diaporama pendant un appel — refonte, galeries et pilotage à distance d'applications
 
 *Document écrit avant tout code, même pratique que pour le répondeur, le
 message public et la diffusion programmée.*
@@ -49,134 +49,250 @@ retiré) — seulement le diaporama « recueil » pendant un appel.
 
 ## 3. Ce qu'on veut construire
 
-Étendre le diaporama « recueil » pour qu'il puisse présenter, pendant un
-appel, en plus des albums déjà pris en charge :
+Pendant un appel, permettre à Jean de voir, en plus des recueils déjà pris
+en charge :
 
 1. des **galeries IIIF** zoomables en très haute définition (œuvres d'art),
    construites dans le dépôt `hiresrepository` ;
-2. des **photos et vidéos** venant d'un album **Google Photos** ou d'un
-   dossier **Google Drive** choisi par le proche ;
+2. ses **albums Google Photos** existants, et plus largement **n'importe
+   quelle application déjà installée sur sa tablette** (Chrome pour Google
+   Arts & Culture, par exemple) ;
 
-— tout en gardant les sous-titres de l'appel visibles, et en permettant au
-proche de **zoomer depuis le PWA**, avec réplique immédiate du cadrage chez
-Jean.
+— piloté depuis le PWA, avec zoom à distance, **sans** empiéter sur la zone
+des sous-titres, qui doivent rester entièrement visibles. Et, cas
+supplémentaire à prévoir : Jean doit pouvoir **interagir lui-même** avec ce
+qui s'affiche (ex. jouer à un puzzle avec le proche), pas seulement
+regarder passivement.
 
-## 4. Les galeries IIIF : ce qui existe déjà dans `hiresrepository`
+## 4. Architecture retenue : la tablette héberge et pilote elle-même les applications
+
+Trois voies ont été examinées avant de choisir celle-ci.
+
+### 4.1 Écartée — un WebView sur la tablette, piloté par des commandes
+
+Le PWA enverrait des ordres haut niveau (naviguer, défiler, zoomer) à un
+WebView local qui reproduirait l'affichage. Écarté : reproduire l'état
+exact d'un site riche (Google Arts & Culture, Google Photos) sur deux
+instances de navigateur indépendantes désynchronise facilement, et Google
+bloque la connexion à un compte Google à l'intérieur d'un WebView embarqué
+(mesure anti-hameçonnage) — tout ce qui exige d'être connecté casserait.
+
+### 4.2 Écartée — réplication de l'écran du proche (façon TeamViewer)
+
+Le proche partage son propre écran, affiché chez Jean comme un flux vidéo.
+Écarté pour le parc d'appareils réel (Android en principal, iPad parfois,
+iPhone rarement) :
+- **iOS (Safari)** : aucune API web de partage d'écran pour une page/PWA.
+- **Android (Chrome)** : le support web de `getDisplayMedia` reste
+  inconsistant sur mobile, pas fiable pour un usage grand public.
+- TeamViewer y arrive, mais en passant par une **vraie app native** par
+  plateforme (`MediaProjection` sur Android, `ReplayKit` sur iOS) — et sur
+  iOS, Apple impose un geste manuel du proche (Centre de contrôle) à chaque
+  session, jamais déclenchable silencieusement. Faisable sur Android avec
+  le même mode de distribution que la tablette de Jean, mais lourd et
+  manuel sur iOS pour un usage qui y reste rare.
+
+### 4.3 Retenue — piloter à distance des applications qui tournent déjà sur la tablette
+
+Au lieu de répliquer l'écran de quelqu'un, on pilote depuis le PWA des
+applications qui s'exécutent **réellement, localement, sur la tablette de
+Jean** (Google Photos, Chrome, le futur visualiseur IIIF) :
+
+- **Une seule source de vérité** : il n'y a qu'une instance de l'app (celle
+  de la tablette) — rien à garder synchronisé entre deux rendus
+  indépendants, contrairement à 4.1.
+- **L'appareil du proche devient indifférent** : toute la complexité est du
+  côté de la tablette de Jean, déjà entièrement maîtrisée (Device Owner,
+  kiosque) — Android, iPad ou iPhone côté proche ne change plus rien.
+  Plus aucun souci de distribution d'app côté proche, contrairement à 4.2.
+- **Rendu natif** : Google Photos affiche et zoome ses propres photos avec
+  son propre moteur, sans perte de compression vidéo.
+- **Authentification sans souci** : l'app est déjà connectée normalement
+  sur la tablette — pas de blocage anti-phishing comme dans un WebView.
+- **Jean peut agir pour de vrai** : comme l'app tourne réellement en local,
+  les touchers de Jean lui parviennent nativement, sans rien à construire
+  pour cette direction (voir §7).
+- **Simplifie Google Photos/Drive à l'extrême** : pas besoin d'intégrer une
+  API Google (OAuth, jetons…) — on pilote l'app déjà installée et déjà
+  connectée. Voir §9.
+
+## 5. Partage de l'écran, sans empiètement
+
+La tablette de Jean est installée **en portrait**. L'écran doit être
+partagé en deux zones distinctes et non superposées :
+
+- une zone sous-titres, toujours entièrement visible, jamais recouverte ;
+- une zone « application », qui reçoit tout le reste de l'écran.
+
+Point important soulevé par l'utilisateur : l'application pilotée (Google
+Photos, Chrome…) doit **percevoir elle-même une fenêtre de cette taille
+réduite**, pas un plein écran recouvert ensuite par les sous-titres — pour
+qu'elle adapte sa propre mise en page (comme le fait toute app Android en
+mode multi-fenêtres). Deux cas très différents :
+
+- **Le futur visualiseur IIIF** (code qu'on écrit nous-mêmes, Compose) : se
+  place directement dans la mise en page de `IncomingCallActivity`, à côté
+  des sous-titres, comme un composant normal. Rien de spécial à faire, il
+  connaît déjà la taille qu'on lui donne.
+- **Les applications externes** (Google Photos, Chrome) : on ne peut pas
+  insérer leur interface dans notre propre arbre Compose. Il faut une
+  **vraie fenêtre système de la taille voulue** — la technique adaptée est
+  un `VirtualDisplay` (API Android) créé par Seniorvisio à la taille exacte
+  de la zone « application », dans lequel on lance l'app externe
+  (`ActivityOptions.setLaunchDisplayId`). L'app y voit un écran de cette
+  taille et adapte vraiment sa mise en page ; Seniorvisio affiche ensuite
+  le contenu de ce `VirtualDisplay` dans un `SurfaceView` positionné
+  exactement dans la zone réservée, sous-titres à côté, jamais dessus.
+  Faisable sur cette tablette parce qu'elle est en Device Owner (les
+  permissions nécessaires peuvent être accordées sans rien demander à
+  Jean).
+
+## 6. Retour visuel côté PWA
+
+Le proche doit voir, dans le PWA, ce que Jean voit réellement — pour viser
+ses actions (toucher un bouton précis, par exemple) :
+
+- **Capture** : pour une app externe, le plus simple est de capturer
+  directement les images du `VirtualDisplay` (via `ImageReader`), sans
+  dépendre d'une API d'accessibilité — quelques images par seconde
+  suffisent, ce n'est pas de la vidéo fluide à transmettre.
+- **Proportions correctes quelle que soit l'orientation du PWA** : l'aperçu
+  doit toujours respecter le format réel de la zone « application » chez
+  Jean (portrait), sans être déformé selon que le proche tient son
+  téléphone en portrait ou paysage — l'image est ajustée (« letterboxée »)
+  dans le cadre disponible du PWA, jamais étirée.
+- **Zoom local dans le PWA, sur l'aperçu lui-même** : distinct du zoom
+  envoyé à distance sur le contenu (§8). Il s'agit d'un agrandissement
+  purement côté PWA (pincer/zoomer sur l'image reçue) pour viser
+  précisément avant d'envoyer un geste — classique dans tout client
+  d'assistance à distance (VNC, RDP…). Toute coordonnée visée dans la vue
+  zoomée doit être retraduite en coordonnée réelle (non zoomée) avant
+  d'être envoyée comme commande.
+
+## 7. Interaction de Jean (ex. un puzzle)
+
+Parce que l'application tourne réellement sur la tablette, Jean peut agir
+directement dessus — ses touchers atteignent nativement l'app (ou le
+`VirtualDisplay`), sans rien à construire pour cette direction-là. Ce qu'il
+faut prévoir :
+
+- Le `VirtualDisplay` doit pouvoir recevoir des événements tactiles de
+  **deux origines** : les touchers physiques de Jean sur la zone
+  « application » de son écran, et les gestes injectés à distance depuis
+  le PWA (§8). Les deux s'appliquent à la même app, au même instant si
+  besoin — ce qui convient naturellement à un usage partagé comme un
+  puzzle fait à deux.
+- Le flux d'aperçu renvoyé au proche (§6) montre aussi bien les
+  conséquences des commandes du proche que les actions de Jean — le proche
+  voit tout ce qui se passe, sans protocole supplémentaire.
+
+## 8. Zoom et gestes à distance sur le contenu
+
+Deux mécanismes selon la source, parce que le niveau de contrôle disponible
+diffère :
+
+- **IIIF (notre visualiseur)** : `IiifZoomController.animateToFocus(
+  ViewFocus(x, y, zoom), durationMs)` anime déjà le cadrage depuis
+  l'extérieur, et `currentFocusNormalized()` le relit dans le même format —
+  rien à écrire côté bibliothèque, juste à brancher le transport (ci-dessous).
+- **Applications externes (Google Photos, Chrome…)** : pas de poignée de ce
+  genre disponible — il faut injecter de vrais événements tactiles dans le
+  `VirtualDisplay` (un tap, un pincement synthétique à deux points qui
+  s'écartent/se rapprochent, un défilement), traduits depuis les
+  coordonnées normalisées envoyées par le PWA.
+
+**Transport** : un canal de données WebRTC (déjà ouvert pendant l'appel
+pour la vidéo/les sous-titres), pas un champ Firestore — la latence et le
+débit d'un pincement continu (des dizaines d'états par seconde) ne
+conviennent pas à un aller-retour serveur à chaque mise à jour. Recommandé,
+à confirmer.
+
+**Vidéo** : le zoom n'a pas le même sens sur une vidéo en mouvement ; à
+statuer si « zoomer à distance » s'applique aussi à la vidéo ou seulement
+aux photos/œuvres fixes.
+
+## 9. Google Photos / Drive : atteindre le bon album sans API
+
+Avec cette architecture, on n'a **plus besoin d'intégrer l'API Google
+Photos/Drive** (OAuth, jetons…) — on pilote l'app déjà installée et déjà
+connectée sur la tablette. Reste à résoudre :
+
+- **Atteindre directement le bon album, sans deviner par des taps** :
+  plutôt que de simuler une navigation à l'aveugle dans les menus de l'app
+  (fragile — casse à chaque mise à jour de l'interface de Google Photos),
+  utiliser un **lien profond** (intent Android ouvrant directement une URL
+  d'album partagé) pour sauter droit à destination. Les gestes/zoom
+  distants (§8) ne servent alors qu'à l'interaction fine une fois sur
+  place (défiler, zoomer, taper sur une photo) — un problème beaucoup plus
+  simple que « naviguer en aveugle ».
+- **Quel compte Google Photos sur la tablette** : faut-il connecter le
+  compte du proche directement sur la tablette de Jean, ou partager des
+  albums vers un compte propre à la tablette ? Question d'organisation,
+  indépendante du mécanisme de pilotage.
+- **Chrome / Google Arts & Culture** : même logique — un lien profond vers
+  la page voulue, puis pilotage fin par gestes injectés.
+
+## 10. Galeries IIIF — ce qui existe déjà dans `hiresrepository`
 
 Le dépôt `jmvfamilly-hash/hiresrepository` contient `iiif-viewer/library` —
 un visualiseur IIIF Deep Zoom natif, Compose pur (pas de WebView), en
-module Android autonome réutilisable (paquet `com.iiifviewer`). Points
-importants :
+module Android autonome réutilisable (paquet `com.iiifviewer`).
 
 - **Compatibilité de version excellente avec Seniorvisio** : `compileSdk
   34`, `minSdk 26`, Java 17, Compose BOM `2024.06.00`,
-  `kotlinCompilerExtensionVersion 1.5.14` — EXACTEMENT les mêmes réglages
+  `kotlinCompilerExtensionVersion 1.5.14` — exactement les mêmes réglages
   que `app/build.gradle` dans Seniorvisio. Contrairement aux conflits déjà
-  rencontrés dans ce projet (Silero, Telephoto, qui ont exigé de rester sur
-  des versions précises pour ne pas casser la compilation du module
-  entier), l'intégration de ce module ne devrait déclencher aucun conflit
-  de compilateur Kotlin/Compose.
-- **Pilotable à distance, déjà prévu dans la bibliothèque** :
-  `IiifZoomController.animateToFocus(ViewFocus(x, y, zoom), durationMs)`
-  anime le cadrage (centre normalisé 0..1, niveau de zoom) depuis
-  l'extérieur, et `currentFocusNormalized()` le lit dans le même format —
-  exactement le point d'accroche qu'il faut pour « le PWA zoome, la
-  tablette réplique », sans rien à écrire de ce côté-là dans la
-  bibliothèque elle-même.
+  rencontrés dans ce projet (Silero, Telephoto), l'intégration de ce
+  module ne devrait déclencher aucun conflit de compilateur Kotlin/Compose.
 - **Gère déjà le réseau, la mémoire et les gestes** : tuiles téléchargées à
   la demande avec préchargement prédictif, mémoire plafonnée à 96 Mo,
   pinch/pan/double-tap avec inertie. Rien de tout cela n'a besoin d'être
   réécrit.
 - **Données de galerie déjà au bon format** : `vangogh-timeline` définit un
   modèle `Artwork`/`IiifRef` (manifeste IIIF, service d'image, vignette) et
-  des **« parcours »** — des listes d'œuvres commentées en JSON (voir
-  `parcours/chefs-doeuvre-erotiques.liste.json` : artiste, année, musée,
-  texte, pour chaque œuvre). C'est un bon candidat de format pour « une
-  galerie prête à montrer à Jean ».
+  des « parcours » — des listes d'œuvres commentées en JSON (voir
+  `parcours/chefs-doeuvre-erotiques.liste.json`). Bon candidat de format
+  pour « une galerie prête à montrer à Jean ».
 
-**Ce qui reste à faire, et qui n'existe pas encore** : rien ne relie
-aujourd'hui `iiif-viewer/library` à un diaporama piloté par un rang/appel
-comme le fait `VisionneusePhotos` pour les recueils. Il faut un nouveau
-mode de présentation côté `IncomingCallActivity` qui, pour un élément de
-type « œuvre IIIF », monte `IiifZoomViewer` au lieu de `VisionneusePhotos`,
-et relie le zoom distant à `IiifZoomController`.
+**Ce qui reste à faire** : rien ne relie aujourd'hui `iiif-viewer/library` à
+un diaporama piloté par un rang/appel comme le fait `VisionneusePhotos`
+pour les recueils. Il faut un nouveau mode de présentation côté
+`IncomingCallActivity` qui monte `IiifZoomViewer` dans la zone
+« application » (§5) à la place de `VisionneusePhotos` pour ce type-là.
 
-## 5. Google Photos / Google Drive : photo et vidéo
-
-Pas encore exploré techniquement. Ce qu'on sait déjà devoir trancher :
-
-- **Authentification** : OAuth Google côté PWA (compte du proche), jeton à
-  transmettre ou à faire ressaisir côté tablette — à concevoir comme un
-  nouveau type de source dans le même esprit que `RecueilStore`
-  aujourd'hui (albums déjà téléchargés), ou en lecture directe depuis
-  l'API au moment de l'appel (plus simple à construire, mais dépend d'une
-  connexion internet fiable sur la tablette au moment précis de l'appel).
-- **Zoom** : les photos Google Photos/Drive ne sont pas des pyramides IIIF
-  — pas de vrai « deep zoom », juste un agrandissement numérique borné à la
-  résolution du fichier. La mécanique de zoom à distance pour ces
-  supports devra donc piloter **Telephoto** (la bibliothèque déjà utilisée
-  par `VisionneusePhotos`) plutôt que `IiifZoomController` — à vérifier si
-  Telephoto expose une poignée externe équivalente, ou s'il faut en écrire
-  une (fourchette d'effort très différente selon la réponse).
-- **Vidéo** : le zoom n'a pas le même sens sur une vidéo en mouvement ; à
-  statuer si « zoomer à distance » s'applique aussi à la vidéo ou seulement
-  aux photos/œuvres fixes.
-
-## 6. Zoom à distance : le transport
-
-Le PWA doit faire connaître son geste de zoom à la tablette **en quasi
-temps réel** pour que la réplique paraisse fluide — très différent des
-réglages habituels de ce projet (un champ Firestore mis à jour à chaque
-clic, largement suffisant pour une case ou un curseur, pas pour un
-pincement continu).
-
-**Deux candidats** :
-- **Champ Firestore** (comme le reste du signaling) : simple à écrire,
-  mais chaque mise à jour repasse par le serveur Firestore — latence
-  typiquement de quelques centaines de millisecondes, et un débit de
-  mise à jour élevé (un pincement envoie des dizaines d'états par
-  seconde) risque de heurter les quotas d'écriture.
-- **Canal de données WebRTC** (déjà ouvert pendant l'appel pour la vidéo/les
-  sous-titres) : latence bien plus basse, pensé pour ce débit d'événements,
-  rien à payer en écritures Firestore. **Recommandé**, à confirmer.
-
-Dans les deux cas, le `ViewFocus(x, y, zoom)` normalisé (indépendant de la
-résolution de l'image) est exactement la donnée à transmettre — déjà le
-format que `IiifZoomController` sait lire et écrire côté IIIF.
-
-## 7. Plan proposé, par étapes
+## 11. Plan proposé, par étapes
 
 1. **Confirmer le diagnostic du bug du diaporama « brut »** — pas
    nécessaire si on ne le corrige pas (voir §2), mais à vérifier que
    personne ne compte encore s'en servir en parallèle.
-2. **Ajouter `iiif-viewer/library` comme module Gradle de Seniorvisio**
-   (`settings.gradle`, comme le fait déjà `vangogh-timeline`), et un
-   nouveau type d'élément de recueil « œuvre IIIF » affiché par
-   `IiifZoomViewer` dans `IncomingCallActivity`, à la place de
-   `VisionneusePhotos` pour ce type-là.
-3. **Construire une première galerie IIIF de démonstration** — reprendre
-   un « parcours » existant du dépôt `hiresrepository` (ex. frise Van
-   Gogh ou un autre parcours) comme contenu de test, avant de bâtir un
-   outil de sélection côté PWA.
+2. **Partage d'écran sous-titres / zone application** dans
+   `IncomingCallActivity`, sans empiètement, en portrait — préalable à
+   tout le reste.
+3. **Galerie IIIF** : ajouter `iiif-viewer/library` comme module Gradle,
+   un nouveau type d'élément de recueil « œuvre IIIF » affiché par
+   `IiifZoomViewer` dans la zone « application », avec une première
+   galerie de démonstration (un « parcours » existant du dépôt).
 4. **Zoom à distance pour l'IIIF seul** — brancher `IiifZoomController` sur
-   un canal de données WebRTC, PWA → tablette, avec un visualiseur IIIF
-   simple côté PWA (le dépôt a déjà `iiif-viewer-web/`, pas encore
-   hébergé) pour que le proche zoome sur la même image.
-5. **Google Photos/Drive** — une fois l1IIIF validé de bout en bout,
-   reprendre le même schéma de rang/présentation pour ces sources,
-   d'abord en lecture directe (le plus simple), avec le zoom Telephoto à
-   la place du zoom IIIF.
+   le canal de données WebRTC, avec un aperçu + zoom local côté PWA (§6).
+5. **Pilotage d'applications externes** : `VirtualDisplay` + injection de
+   gestes pour Google Photos (lien profond vers un album, puis
+   interaction fine), en réutilisant le même transport et le même aperçu
+   PWA que pour l'IIIF.
+6. **Interaction de Jean** (§7) — vérifier qu'un geste local de Jean et un
+   geste distant du proche coexistent proprement sur le même
+   `VirtualDisplay`, avec un cas de test concret (ex. un puzzle simple).
+7. **Chrome / Google Arts & Culture** — une fois le pilotage d'app externe
+   validé avec Google Photos, l'étendre à Chrome via le même mécanisme.
 
-## 8. Questions ouvertes avant de coder
+## 12. Questions ouvertes avant de coder
 
-1. **Priorité entre les trois sources** (galeries IIIF / Google Photos /
-   Google Drive) — laquelle d'abord ? Le plan ci-dessus suppose IIIF en
-   premier (c'est la demande de Jean, « voir des tableaux », et la brique
-   technique est déjà prête côté `hiresrepository`).
-2. **Transport du zoom distant** : WebRTC data channel (recommandé, §6) ou
-   Firestore malgré la latence ?
-3. **Google Photos/Drive** : albums pré-téléchargés sur la tablette (comme
-   un recueil aujourd'hui) ou lecture en direct depuis l'API au moment de
-   l'appel ?
-4. **Zoom distant sur la vidéo** : nécessaire dès la première version, ou
+1. **Priorité entre les sources** (galerie IIIF / Google Photos / Chrome) —
+   laquelle d'abord ? L'IIIF a l'avantage d'être le plus simple à construire
+   (pas de `VirtualDisplay` nécessaire, juste un composant Compose) ; Google
+   Photos répond directement à la préférence exprimée (réutiliser les
+   albums existants).
+2. **Quel compte Google Photos** sur la tablette de Jean (§9).
+3. **Zoom distant sur la vidéo** : nécessaire dès la première version, ou
    seulement sur les photos/œuvres fixes ?
+4. **Premier cas d'interaction de Jean à construire** (§7) — un vrai
+   puzzle, ou un cas plus simple pour valider le mécanisme d'abord ?
