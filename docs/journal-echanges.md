@@ -113,18 +113,33 @@ cette envie bien naturelle). Accueil ramène Senior Visio sur
 `IncomingCallActivity` qui reste vivant sans écran — jamais d'`onDestroy`,
 jamais de `hangUp()`, d'où la désynchronisation côté PWA.
 
-**Corrigé et vérifié par CI** : `KioskManager.startIfDeviceOwner` gagne un
-paramètre `allowHome`, à faux depuis `IncomingCallActivity` — le seul moyen
-de quitter l'écran d'appel devient sa fin réelle (raccroché, bloqué,
-connexion perdue). GLOBAL_ACTIONS (bouton Marche/Arrêt) reste disponible
-dans tous les cas. Build validation `val135`, run `48976347060`, succès :
-`https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-48976347060/seniorvisio-validation-val135.apk`
+**Premier correctif (`val135`), insuffisant sur `test_tablet`** :
+`KioskManager.startIfDeviceOwner` a gagné un paramètre `allowHome`, à faux
+depuis `IncomingCallActivity`. Mais l'utilisateur a bien vu le piège avant
+de tester : `BuildConfig.KIOSK_ENABLED` est **délibérément faux** sur la
+variante `validation` (« sur un appareil d'essai on doit pouvoir sortir de
+l'appli ») — `startIfDeviceOwner` retourne donc immédiatement sur
+`test_tablet`, Device Owner ou pas. Ce correctif ne jouera que sur la
+tablette de production, une fois provisionnée Device Owner.
+
+**Deuxième correctif (`val137`), indépendant du statut kiosque** : filet
+de sécurité dans `IncomingCallActivity.onStop()` — si cet écran est
+complètement recouvert sans avoir été fermé proprement (pas de
+changement de configuration), un délai de 10s (assez pour la boîte de
+dialogue système MediaProjection) puis l'appel est raccroché pour de vrai
+(`callEngine.hangUp()` + `terminer()`). Le PWA ne reste plus jamais
+persuadé qu'un appel continue alors que la tablette est déjà repartie sur
+son écran d'accueil — que le blocage Accueil ait joué ou pas. Build
+validation `val137`, run `48977315103`, succès (le run intermédiaire
+`48976985468` a échoué sur un 429 Maven Central, sans rapport, relancé) :
+`https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-48977315103/seniorvisio-validation-val137.apk`
 
 **Reste à vérifier sur `test_tablet`** : refaire le même essai (lancer le
-bureau distant pendant un appel) et confirmer qu'Accueil ne fait plus rien
-pendant que l'appel est à l'écran — c'est ce comportement, pas la capacité
-de Chrome à s'afficher (déjà acquise), qui conditionne la suite (liens
-profonds Google Photos, gestes distants, interaction de Jean).
+bureau distant pendant un appel, revenir par Accueil) et confirmer que le
+PWA voit bien l'appel raccroché dans les ~10s qui suivent, au lieu de
+rester bloqué « en cours ». C'est ce point, pas la capacité de Chrome à
+s'afficher (déjà acquise), qui conditionne la suite (liens profonds Google
+Photos, gestes distants, interaction de Jean).
 
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
