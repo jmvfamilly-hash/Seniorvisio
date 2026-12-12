@@ -190,6 +190,40 @@ de Jean reste visible (vignette) — elle n'est pas remplacée par l'aperçu.
   toujours accessible via `bureauDistantToggle`. Question de coexistence
   vs remplacement toujours **non tranchée** avec l'utilisateur.
 
+**Deuxième passe (12/12) — vignette empilée, zoom/pan locaux, pan distant
+basculable. Côté PWA uniquement, rien touché côté Android.** Demande de
+l'utilisateur : poser la vignette caméra de Jean au-dessus de l'aperçu sans
+le recouvrir ; permettre un zoom local par pincement et par double-tap (x4
+au point visé) pour mieux viser avant de taper ; permettre un pan à deux
+doigts ; et une bascule pour que ce pan à deux doigts agisse soit sur la vue
+locale, soit comme un glissement piloté chez Jean.
+- **Mise en page** : `remoteVideoNavPip` a quitté sa position flottante en
+  coin pour occuper sa propre bande (`.nav-web-camera`, 30 % de hauteur,
+  `object-fit: cover`) juste au-dessus de `#navWebViewport`, qui contient
+  désormais l'aperçu — deux blocs empilés dans `#jeanNavigationWeb`, sans
+  recouvrement.
+- **Zoom/pan locaux** : `transform: translate() scale()` appliqué à
+  `#navigationWebApercu`, calculé via une fonction unique
+  (`zoomerAutourNavWeb`) qui garde le point visé fixe sous le doigt — sert
+  à la fois au pincement (appelée en continu avec le milieu courant, ce qui
+  compose naturellement pan et zoom image par image) et au double-tap
+  (appelée une fois, bascule 1x/4x). Toujours calculé depuis le rectangle de
+  `#navWebViewport`, jamais transformé, jamais celui de l'image elle-même.
+  Un tap simple est retardé de 280 ms pour le distinguer d'un double-tap,
+  sans quoi celui-ci enverrait aussi deux taps inutiles à la tablette.
+- **Pan à deux doigts** : local par défaut (déplace la vue zoomée, sans rien
+  envoyer à la tablette) ; un bouton de bascule (`navWebPanModeButton`)
+  passe en mode « distant », où le même geste envoie un `swipeWeb` par
+  petits pas — aucun nouveau protocole Android, le pincement reste toujours
+  local quel que soit ce réglage.
+- **Vérifié par CI** : build `deploy-test-pwa.yml`, run `49004474768`, vert
+  sur commit `5ebb34e` (branche `validation`) — déployé sur
+  `seniorvisio-test.web.app`. Aucun changement Android, CI validation APK
+  non concernée par cette passe.
+- **Reste à essayer en réel** : les gestes n'ont été vérifiés que par la
+  syntaxe et le déploiement, pas encore essayés à la main sur un téléphone
+  pendant un vrai appel (pincement, double-tap, bascule locale/distante).
+
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
   d'accueil (`Recueil`/`OrdonnanceurPhotos`) n'est pas touchée, elle marche
