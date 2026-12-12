@@ -298,6 +298,56 @@ complètement le son de la tablette », jamais la vidéo.
   continue bien de s'afficher chez Jean, y compris après une bascule de
   caméra dans les deux sens.
 
+**Mise en page de l'écran d'appel, trois retouches demandées après essai réel
+(12/12, navigation web fonctionnelle avec une vraie page cette fois — photo
+tablette montrant une page Google chargée via le pilotage à distance).**
+
+1. *« La zone d'affichage de la page Web devrait être tout le haut, même la
+   zone où il y avait la météo, comme la vidéo »* — `webViewNavigationWeb`
+   était posée sous la bande d'information (`poserBande`/
+   `bandeDeConsultation`, comme le recueil et le bureau distant), là où
+   `remoteRenderer` va déjà jusqu'en haut (`fitVideoAboveCaptions`) : un
+   bandeau vide restait visible à l'endroit de la météo. `ajusterBandeNavigationWeb`
+   reprend maintenant la même logique que `fitVideoAboveCaptions` (jusqu'en
+   haut, hauteur calée sur le haut des zones de texte visibles) — la page web
+   remplace la vidéo à l'identique, y compris sa position.
+2. *« Mettre le bouton raccrocher à droite de la zone de transcription en la
+   rendant moins large »* — en portrait, `groupeRaccrocher` (bas-droite)
+   recouvrait le coin de la zone 3 (transcription de l'appel). Nouvelle
+   fonction `réserverLargeurPourRaccrocher` : en portrait, la zone 3 reçoit
+   une marge droite égale à la largeur réellement mesurée de
+   `groupeRaccrocher` (+ 24dp), pour que le bouton se pose à côté plutôt que
+   dessus ; en paysage (bouton déjà ailleurs, en haut), la marge repart à
+   zéro.
+3. *« Pourquoi [elle] est si haute pour les 2 lignes, il y a moyen de gagner
+   presque une ligne sur la zone au-dessus »* — `fitTextToVisibleLines`
+   (`RollingCaptionZone`) plafonne la taille de police à `MAX_TEXT_SIZE_PX` ;
+   au-delà d'une certaine hauteur de zone, 2 lignes à taille maximale ne
+   remplissent plus tout le tiers d'écran réservé, et le reste n'est que du
+   vide centré. Nouvelle fonction `réduireZoneCallPourAppel` : le poids de la
+   zone 3 passe de `1f` à `0.65f` (estimation à affiner après essai),
+   **seulement sur l'écran d'appel** (poids changé en code, pas dans le XML
+   partagé avec l'écran d'accueil, pour ne pas réduire aussi le bandeau d'un
+   message du répondeur/mot public hors appel) — l'espace libéré revient à la
+   vidéo/page web juste au-dessus, puisque les deux se calent sur le haut des
+   zones de texte visibles.
+   - Question posée en même temps sur le petit point vert en haut à gauche de
+     la zone : c'est `afficherIndicateurEnDirect` (« le voyant qui respire »),
+     posé là délibérément — un repère de présence qui ne demande aucune
+     lecture, affiché une fois à la connexion d'un appel réel (jamais pour un
+     message enregistré, qui a sa propre icône enveloppe à la même place).
+     Pas de bug identifié ; à revoir seulement si l'utilisateur confirme qu'il
+     gêne en pratique.
+- **Fichiers** : `IncomingCallActivity.kt` et `activity_incoming_call.xml`,
+  branche `claude/android-apk-debug-build-d3zwgj`. Commit `e54aece`.
+- **Vérifié par CI** : build validation `val145`, run `49020661161`, vert —
+  `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-49020661161/seniorvisio-validation-val145.apk`
+- **Reste à confirmer en réel** : la page web va bien jusqu'en haut comme la
+  vidéo ; le bouton raccrocher ne recouvre plus la transcription en portrait ;
+  la zone de transcription a visiblement rétréci et laisse plus de place à la
+  vidéo/page web au-dessus — ajuster `ZONE_CALL_POIDS_EN_APPEL` si l'écart
+  n'est pas celui attendu (« presque une ligne »).
+
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
   d'accueil (`Recueil`/`OrdonnanceurPhotos`) n'est pas touchée, elle marche
