@@ -96,10 +96,19 @@ class IncomingCallActivity : AppCompatActivity() {
 
     /**
      * La zone 3 (transcription de l'appel, voir view_home_zones.xml) — gardée
-     * ici pour lui réserver, en portrait, la largeur que prend groupeRaccrocher
-     * posé à côté d'elle plutôt que par-dessus (voir applyOrientationLayout).
+     * ici pour lui réserver la largeur que prend groupeRaccrocher posé à côté
+     * d'elle plutôt que par-dessus (voir applyOrientationLayout).
      */
     private lateinit var zoneCall: View
+
+    /**
+     * La pile des trois zones (voir view_home_zones.xml) — gardée ici pour
+     * lui retirer son padding bas, SEULEMENT sur cet écran d'appel (voir
+     * supprimerPaddingBasZoneStack) : il laissait un bandeau inutilisé entre
+     * la zone 3 et le vrai bas de l'écran, visible une fois la page web/la
+     * vidéo déjà calées sur le haut des zones de texte.
+     */
+    private lateinit var zoneStack: View
 
     /** Répondre sans attendre la fin du décompte. Masqué dès la connexion (voir connectVideoCall). */
     private lateinit var buttonAnswerNow: Button
@@ -342,6 +351,7 @@ class IncomingCallActivity : AppCompatActivity() {
         buttonBlock = findViewById(R.id.buttonBlock)
         groupeRaccrocher = findViewById(R.id.groupeRaccrocher)
         zoneCall = findViewById(R.id.zoneCall)
+        zoneStack = findViewById(R.id.zoneStack)
         buttonAnswerNow = findViewById(R.id.buttonAnswerNow)
 
         // Prénom renseigné côté PWA (panneau "Qui appelle ?") affiché quand il
@@ -1200,6 +1210,30 @@ class IncomingCallActivity : AppCompatActivity() {
     }
 
     /**
+     * Retire le padding bas de la pile des trois zones, SEULEMENT sur cet
+     * écran d'appel — zoneStack porte 20dp de padding sur ses quatre côtés
+     * (voir view_home_zones.xml), pensés pour l'écran d'accueil. Pendant un
+     * appel, ce padding bas laissait un bandeau inutilisé entre la zone 3 et
+     * le vrai bas de l'écran — signalé après essai, bien visible une fois le
+     * bouton Raccrocher et le texte transcrit juste au-dessus. Haut/gauche/
+     * droite gardés tels quels : seul le bas a été signalé.
+     *
+     * Ce padding borne aussi le partage proportionnel des trois zones (voir
+     * fitVideoAboveCaptions) : le retirer agrandit donc légèrement la zone 3
+     * ET avance d'autant le haut de la vidéo/page web, les deux se calant
+     * sur sa position réelle.
+     */
+    private fun supprimerPaddingBasZoneStack() {
+        if (zoneStack.paddingBottom == 0) return
+        zoneStack.setPadding(
+            zoneStack.paddingLeft,
+            zoneStack.paddingTop,
+            zoneStack.paddingRight,
+            0,
+        )
+    }
+
+    /**
      * Active ou ferme le bureau Android distant demandé depuis le PWA (voir
      * CallSignalingClient.listenForBureauDistant). Même bande que le
      * recueil, pour la même raison : les sous-titres ne doivent jamais être
@@ -1447,6 +1481,7 @@ class IncomingCallActivity : AppCompatActivity() {
         afficherBureauDistant(false)
         afficherNavigationWeb(false)
         réduireZoneCallPourAppel()
+        supprimerPaddingBasZoneStack()
         setupCaptionMode()
         callEngine.listenForSlideshowPhoto { photoBase64 -> showSlideshowPhoto(photoBase64) }
         callEngine.listenForSelfPreviewMode { enabled ->
