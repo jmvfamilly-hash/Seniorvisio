@@ -2,13 +2,11 @@ package com.seniorvisio.core
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
-import android.view.PixelCopy
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.seniorvisio.signaling.CallSignalingClient
@@ -150,33 +148,20 @@ class NavigationWebController(
         val hauteur = webView.height
         if (largeur <= 0 || hauteur <= 0) return
         val bitmap = Bitmap.createBitmap(largeur, hauteur, Bitmap.Config.ARGB_8888)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                // Surcharge à 3 arguments, propre aux View ordinaires (API 31+) :
-                // pas de Handler, contrairement à celles pour Surface/Window.
-                PixelCopy.request(
-                    webView,
-                    bitmap,
-                    PixelCopy.OnPixelCopyFinishedListener { résultat ->
-                        if (résultat == PixelCopy.SUCCESS) publierApercu(bitmap)
-                    },
-                )
-            } catch (e: Exception) {
-                Log.e(TAG, "PixelCopy refusé", e)
-            }
-        } else {
-            // Repli pour les appareils antérieurs à Android 12 (PixelCopy sur
-            // une View ordinaire n'existe qu'à partir de là) : un WebView
-            // moderne se laisse dessiner correctement dans la grande
-            // majorité des cas, mais ce n'est pas garanti partout — voir le
-            // commentaire en tête de fichier.
-            try {
-                bitmap.eraseColor(android.graphics.Color.WHITE)
-                webView.draw(Canvas(bitmap))
-                publierApercu(bitmap)
-            } catch (e: Exception) {
-                Log.e(TAG, "aperçu impossible (repli draw)", e)
-            }
+        // PixelCopy aurait donné une capture plus fiable sur un WebView
+        // matériellement accéléré, mais sa signature exacte pour une View
+        // ordinaire (par opposition à Surface/Window) a changé entre versions
+        // d'Android d'une façon qu'il n'est pas possible de vérifier sans
+        // appareil réel pour chaque minSdk visé (26 ici). View.draw(Canvas) est
+        // moins garanti sur un rendu matériel, mais stable dans le temps — un
+        // WebView moderne se laisse dessiner correctement dans la grande
+        // majorité des cas. À revoir si l'essai réel montre un aperçu vide.
+        try {
+            bitmap.eraseColor(android.graphics.Color.WHITE)
+            webView.draw(Canvas(bitmap))
+            publierApercu(bitmap)
+        } catch (e: Exception) {
+            Log.e(TAG, "aperçu impossible", e)
         }
     }
 
