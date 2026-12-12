@@ -152,9 +152,14 @@ class NavigationWebController(
         val bitmap = Bitmap.createBitmap(largeur, hauteur, Bitmap.Config.ARGB_8888)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
-                PixelCopy.request(webView, bitmap, { résultat ->
-                    if (résultat == PixelCopy.SUCCESS) publierApercu(bitmap)
-                }, apercuHandler)
+                PixelCopy.request(
+                    webView,
+                    bitmap,
+                    PixelCopy.OnPixelCopyFinishedListener { résultat ->
+                        if (résultat == PixelCopy.SUCCESS) publierApercu(bitmap)
+                    },
+                    apercuHandler,
+                )
             } catch (e: Exception) {
                 Log.e(TAG, "PixelCopy refusé", e)
             }
