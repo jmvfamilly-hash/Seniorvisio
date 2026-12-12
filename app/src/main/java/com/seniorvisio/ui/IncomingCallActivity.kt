@@ -1540,10 +1540,9 @@ class IncomingCallActivity : AppCompatActivity() {
         remoteRenderer.post { fitVideoAboveCaptions(animate = false) }
         connectedAtMs = System.currentTimeMillis()
         screenStateHandler.post(screenStatePublisher)
-        // Applique tout de suite la disposition correspondant à l'orientation
-        // actuelle (la tablette peut déjà être en paysage au moment où
-        // l'appel se connecte, pas seulement lors d'une rotation ultérieure).
-        applyOrientationLayout(resources.configuration.orientation)
+        // Pose le bouton Raccrocher et la miniature de Jean (voir
+        // applyOrientationLayout) dès la connexion.
+        applyOrientationLayout()
     }
 
     /**
@@ -1667,54 +1666,43 @@ class IncomingCallActivity : AppCompatActivity() {
      * recalculée à la main à chaque rotation, à chaque changement de taille de
      * texte et à chaque changement du nombre de lignes.
      *
-     * En portrait, le bouton Bloquer/Raccrocher reste en bas à droite, mais à
-     * côté de la zone 3 (transcription de l'appel) plutôt que par-dessus :
-     * elle lui laisse sa largeur (voir réserverLargeurPourRaccrocher) au lieu
-     * de se faire recouvrir au moment précis où elle affiche le plus de
-     * texte. En paysage, où les zones de texte occupent toute la largeur
-     * jusqu'assez bas, le bouton passe en haut à droite, par-dessus la vidéo
-     * du proche plutôt que sur le texte — la miniature de Jean (localRenderer,
-     * elle aussi en haut à droite par défaut) descend d'autant pour ne pas
-     * être recouverte, et la zone 3 retrouve alors toute sa largeur.
+     * Le bouton Bloquer/Raccrocher reste désormais en bas à droite dans
+     * TOUTES les orientations (demandé en retour : il passait en haut à
+     * droite en paysage, par-dessus la vidéo), à côté de la zone 3
+     * (transcription de l'appel) plutôt que par-dessus — elle lui laisse sa
+     * largeur (voir réserverLargeurPourRaccrocher) au lieu de se faire
+     * recouvrir au moment précis où elle affiche le plus de texte.
      */
-    private fun applyOrientationLayout(orientation: Int) {
+    private fun applyOrientationLayout() {
         val localRenderer = localRendererRef ?: return
-        val isLandscape = orientation == Configuration.ORIENTATION_LANDSCAPE
         val density = resources.displayMetrics.density
         val margin16 = (16 * density).roundToInt()
 
         (groupeRaccrocher.layoutParams as FrameLayout.LayoutParams).apply {
-            if (isLandscape) {
-                gravity = Gravity.TOP or Gravity.END
-                topMargin = margin16; bottomMargin = 0
-            } else {
-                gravity = Gravity.BOTTOM or Gravity.END
-                topMargin = 0; bottomMargin = (24 * density).roundToInt()
-            }
-            marginEnd = if (isLandscape) margin16 else (24 * density).roundToInt()
+            gravity = Gravity.BOTTOM or Gravity.END
+            topMargin = 0
+            bottomMargin = (24 * density).roundToInt()
+            marginEnd = (24 * density).roundToInt()
             groupeRaccrocher.layoutParams = this
         }
-        réserverLargeurPourRaccrocher(isLandscape)
+        réserverLargeurPourRaccrocher()
 
         (localRenderer.layoutParams as FrameLayout.LayoutParams).apply {
             gravity = Gravity.TOP or Gravity.END
             marginStart = margin16; marginEnd = margin16; bottomMargin = 0
-            // Décalée sous le groupe consigne + bouton en paysage pour ne pas
-            // être recouverte — 132dp et non 74 depuis que la consigne
-            // "Bloquez si vous le souhaitez" s'est ajoutée au-dessus du
-            // bouton (voir groupeRaccrocher), qui a rendu l'ensemble plus
-            // haut.
-            topMargin = if (isLandscape) margin16 + (132 * density).roundToInt() else margin16
+            // Le bouton est maintenant toujours en bas (voir ci-dessus) :
+            // plus besoin de décaler la miniature de Jean pour lui échapper,
+            // dans aucune orientation.
+            topMargin = margin16
             localRenderer.layoutParams = this
         }
     }
 
     /**
      * Réserve, dans la zone 3 (transcription de l'appel), la largeur que
-     * prend groupeRaccrocher posé à côté d'elle — seulement en portrait,
-     * seul cas où les deux se superposaient (voir applyOrientationLayout) ;
-     * en paysage le bouton est déjà ailleurs, et la zone retrouve toute sa
-     * largeur.
+     * prend groupeRaccrocher posé à côté d'elle — dans toutes les
+     * orientations désormais, le bouton restant toujours en bas à droite
+     * (voir applyOrientationLayout).
      *
      * groupeRaccrocher est en wrap_content : sa largeur réelle (texte
      * "Bloquez si vous le souhaitez" ou "Raccrocher" une fois connecté,
@@ -1722,15 +1710,7 @@ class IncomingCallActivity : AppCompatActivity() {
      * passe de mise en page, d'où le post() plutôt qu'une valeur fixe qui
      * aurait fini par ne plus correspondre au bouton réellement affiché.
      */
-    private fun réserverLargeurPourRaccrocher(isLandscape: Boolean) {
-        val params = zoneCall.layoutParams as? LinearLayout.LayoutParams ?: return
-        if (isLandscape) {
-            if (params.marginEnd != 0) {
-                params.marginEnd = 0
-                zoneCall.layoutParams = params
-            }
-            return
-        }
+    private fun réserverLargeurPourRaccrocher() {
         groupeRaccrocher.post {
             val largeurBouton = groupeRaccrocher.width
             if (largeurBouton == 0) return@post
@@ -1750,7 +1730,7 @@ class IncomingCallActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (!isConnected) return
-        applyOrientationLayout(newConfig.orientation)
+        applyOrientationLayout()
         // La hauteur de l'écran et la position des zones viennent de changer :
         // la bande vidéo se recalcule, une fois la nouvelle mise en page faite
         // — la mesurer maintenant rendrait encore les valeurs d'avant.
@@ -2152,15 +2132,14 @@ class IncomingCallActivity : AppCompatActivity() {
         private const val VIDEO_RESIZE_MS = 400L
 
         /**
-         * Poids de la zone 3 pendant un appel, contre 1f à l'accueil (voir
-         * view_home_zones.xml et réduireZoneCallPourAppel) — environ les
-         * deux tiers de sa hauteur habituelle, le reste revenant à la vidéo
-         * ou à la page web juste au-dessus. Une première estimation, à
-         * affiner après vérification sur la tablette plutôt qu'un calcul au
-         * pixel près : ce que « presque une ligne » représente dépend de la
-         * résolution de l'écran.
+         * Poids de la zone 3 pendant un appel — 1f, comme à l'accueil (voir
+         * view_home_zones.xml). Un essai à 0,65f avait rendu le texte
+         * nettement trop petit (fitTextToVisibleLines recalcule la police
+         * sur une zone plus basse) ; demandé en retour : revenir à 1f.
+         * réduireZoneCallPourAppel reste en place pour pouvoir rejouer ce
+         * réglage plus tard sans retoucher connectVideoCall.
          */
-        private const val ZONE_CALL_POIDS_EN_APPEL = 0.65f
+        private const val ZONE_CALL_POIDS_EN_APPEL = 1f
 
         /** Voir demarrerTransitionCouleurAppel : la demande fixe dix secondes. */
         private const val TRANSITION_COULEUR_MS = 10_000L
