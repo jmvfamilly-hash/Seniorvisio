@@ -198,6 +198,48 @@ class IncomingCallActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * ═══ LE BLOCAGE D'ACCUEIL (KioskManager) NE COUVRE PAS TOUT ═══
+     *
+     * Il ne s'applique qu'en Device Owner ET en production (voir
+     * BuildConfig.KIOSK_ENABLED, volontairement faux en validation — sur
+     * `test_tablet` on doit pouvoir sortir de l'appli). Sur `test_tablet`,
+     * et sur une tablette de production pas encore provisionnée Device
+     * Owner, le bouton Accueil fait donc toujours sortir de cet écran — et
+     * sans ce filet, l'appel resterait ouvert côté signalisation (jamais
+     * d'onDestroy) alors que plus personne ne le regarde : repéré en
+     * testant le bureau Android distant, où quitter par Accueil laissait le
+     * PWA persuadé que l'appel continuait.
+     *
+     * onStop (pas onPause) : un écran éteint pendant l'appel ne couvre pas
+     * cet écran, seul un AUTRE écran qui prend le dessus déclenche onStop.
+     * Le délai laisse le temps à des interruptions légitimes de courte durée
+     * de se résoudre sans faux positif — la boîte de dialogue système de
+     * consentement MediaProjection (bureau distant) en est une : elle couvre
+     * aussi cet écran un instant.
+     */
+    private val abandonHandler = Handler(Looper.getMainLooper())
+    private val raccrocherAprèsAbandon = Runnable {
+        if (!callHandled) {
+            CallTrace.record("APPEL abandon", "écran quitté sans raccrocher (Accueil ?)")
+            callHandled = true
+            callEngine.hangUp()
+            terminer("écran quitté sans raccrocher")
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        abandonHandler.removeCallbacks(raccrocherAprèsAbandon)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isFinishing && !isChangingConfigurations) {
+            abandonHandler.postDelayed(raccrocherAprèsAbandon, ABANDON_SCREEN_MS)
+        }
+    }
+
     private val screenStateHandler = Handler(Looper.getMainLooper())
     private val screenStatePublisher = object : Runnable {
         override fun run() {
@@ -1930,6 +1972,7 @@ class IncomingCallActivity : AppCompatActivity() {
         // activité : sans ce retrait, il la garde en mémoire jusqu'à son
         // échéance, et il raccrocherait un appel qui n'existe plus.
         silenceHandler.removeCallbacks(raccrocherAprèsSilence)
+        abandonHandler.removeCallbacks(raccrocherAprèsAbandon)
         videoHeightAnimator?.cancel()
         videoHeightAnimator = null
         transitionCouleurAnimator?.cancel()
@@ -1990,6 +2033,9 @@ class IncomingCallActivity : AppCompatActivity() {
          * « Arrêter » — le cas qu'il existe pour couvrir.
          */
         private const val SILENCE_SOUS_TITRES_MS = 5 * 60 * 1000L
+
+        /** Voir raccrocherAprèsAbandon. Assez long pour la boîte de dialogue MediaProjection. */
+        private const val ABANDON_SCREEN_MS = 10_000L
 
         private const val SCREEN_STATE_PUBLISH_MS = 1_000L
         private const val LAG_PUBLISH_THRESHOLD_SECONDS = 0.5f
