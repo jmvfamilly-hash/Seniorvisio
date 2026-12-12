@@ -139,6 +139,24 @@
         android:layout_gravity="top|center_horizontal"
         android:visibility="gone" />
 
+    <!-- ═══ NAVIGATION WEB PILOTÉE À DISTANCE ═══
+
+         Voir docs/architecture-diaporama-galeries.md (§4.4) et
+         NavigationWebController. Même bande que surfaceBureauDistant et
+         hoteRecueil ci-dessus, pour la même raison — sous-titres jamais
+         recouverts. Remplace directement la figure de l'appelant
+         (remoteRenderer) par une page web ordinaire, que le proche pilote
+         en touchant l'aperçu affiché côté PWA.
+
+         GONE par défaut : seulement quand le proche active ce mode depuis
+         le PWA (voir CallSignalingClient.listenForNavigationWebActif). -->
+    <android.webkit.WebView
+        android:id="@+id/webViewNavigationWeb"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="top|center_horizontal"
+        android:visibility="gone" />
+
     <!-- ═══ JEAN NAVIGUE LUI-MÊME ═══
 
          Jusqu'ici, seul le proche faisait défiler les photos et les titres

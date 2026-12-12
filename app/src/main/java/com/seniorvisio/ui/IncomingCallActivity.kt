@@ -1244,6 +1244,32 @@ class IncomingCallActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Active ou ferme la navigation web demandée depuis le PWA (voir
+     * CallSignalingClient.listenForNavigationWebActif). Même bande que le
+     * bureau distant et le recueil, pour la même raison : les sous-titres ne
+     * doivent jamais être recouverts. Voir NavigationWebController pour le
+     * pilotage effectif du WebView.
+     */
+    private fun afficherNavigationWeb(actif: Boolean) {
+        val webView = webViewNavigationWeb ?: return
+        if (!actif) {
+            webView.visibility = View.GONE
+            navigationWebController?.arreter()
+            remoteRendererRef?.visibility = View.VISIBLE
+            if (!modeSousTitres) zones.setBackground(HomeZonesController.Background.VIDEO)
+            CallTrace.record("APPEL navigation web", "fermée")
+            return
+        }
+        webView.visibility = View.VISIBLE
+        remoteRendererRef?.visibility = View.INVISIBLE
+        zones.setBackground(HomeZonesController.Background.SLIDESHOW)
+        poserBande(webView)
+        CallTrace.record("APPEL navigation web", "activée")
+    }
+
+    private fun ajusterBandeNavigationWeb() = poserBande(webViewNavigationWeb)
+
     private fun connectVideoCall() {
         // Deux chemins mènent ici (fin du décompte et demande de connexion
         // immédiate) : sans ce garde-fou, ils pouvaient se déclencher tous les
@@ -1360,6 +1386,12 @@ class IncomingCallActivity : AppCompatActivity() {
         callEngine.listenForBureauDistant { actif ->
             runOnUiThread { afficherBureauDistant(actif) }
         }
+        callEngine.listenForNavigationWebActif { actif ->
+            runOnUiThread { afficherNavigationWeb(actif) }
+        }
+        callEngine.listenForNavigationWebCommande { commande ->
+            runOnUiThread { navigationWebController?.executer(commande) }
+        }
         // Dégradation progressive selon le débit (voir CallQualityAdaptation) :
         // à partir du palier SANS_VIDEO_PROCHE, la vidéo du proche cède la
         // place à sa photo — déjà chargée et affichée à la sonnerie, voir
@@ -1434,6 +1466,7 @@ class IncomingCallActivity : AppCompatActivity() {
             fitVideoAboveCaptions()
             ajusterBandeRecueil()
             ajusterBandeBureauDistant()
+            ajusterBandeNavigationWeb()
         }
         remoteRenderer.post { fitVideoAboveCaptions(animate = false) }
         connectedAtMs = System.currentTimeMillis()
@@ -1670,6 +1703,21 @@ class IncomingCallActivity : AppCompatActivity() {
     private val surfaceBureauDistant: SurfaceView? by lazy { findViewById<SurfaceView>(R.id.surfaceBureauDistant) }
     private val bureauDistantController by lazy { BureauDistantController(this) }
     private var bureauDistantEnAttenteAutorisation = false
+
+    // ═══ NAVIGATION WEB PILOTÉE À DISTANCE (voir docs/architecture-diaporama-galeries.md, §4.4) ═══
+    private val webViewNavigationWeb: android.webkit.WebView? by lazy {
+        findViewById<android.webkit.WebView>(R.id.webViewNavigationWeb)
+    }
+    private val navigationWebController: NavigationWebController? by lazy {
+        webViewNavigationWeb?.let { vue ->
+            NavigationWebController(vue) { apercu -> publierApercuNavigationWeb(apercu) }
+        }
+    }
+
+    private fun publierApercuNavigationWeb(apercu: ByteArray) {
+        val base64 = android.util.Base64.encodeToString(apercu, android.util.Base64.NO_WRAP)
+        callEngine.publishNavigationWebApercu(base64)
+    }
 
     /**
      * L'autorisation de capture d'écran (voir MediaProjectionManager) est
@@ -1984,6 +2032,7 @@ class IncomingCallActivity : AppCompatActivity() {
         lecteurRecueil?.libérer()
         lecteurRecueil = null
         bureauDistantController.arreter()
+        navigationWebController?.arreter()
         zones.masquerIndicateursZoneAppel()
         zones.release()
         alertController.cancel()

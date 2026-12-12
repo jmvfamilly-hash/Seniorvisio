@@ -104,6 +104,8 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
     private var micToRoomListener: ListenerRegistration? = null
     private var selfPreviewListener: ListenerRegistration? = null
     private var bureauDistantListener: ListenerRegistration? = null
+    private var navigationWebActifListener: ListenerRegistration? = null
+    private var navigationWebCommandeListener: ListenerRegistration? = null
     private var forceConnectListener: ListenerRegistration? = null
     private var remoteEndedListener: ListenerRegistration? = null
     private var connectionLostCb: (() -> Unit)? = null
@@ -865,6 +867,24 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
     fun listenForBureauDistant(onActif: (Boolean) -> Unit) {
         val id = callId ?: return
         bureauDistantListener = signaling.listenForBureauDistant(id, onActif)
+    }
+
+    /** Écoute l'activation à distance de la navigation web (voir NavigationWebController). */
+    fun listenForNavigationWebActif(onActif: (Boolean) -> Unit) {
+        val id = callId ?: return
+        navigationWebActifListener = signaling.listenForNavigationWebActif(id, onActif)
+    }
+
+    /** Écoute les gestes/instructions envoyés par le proche depuis l'aperçu du PWA. */
+    fun listenForNavigationWebCommande(onCommande: (CallSignalingClient.CommandeNavigationWeb) -> Unit) {
+        val id = callId ?: return
+        navigationWebCommandeListener = signaling.listenForNavigationWebCommande(id, onCommande)
+    }
+
+    /** Renvoie au PWA l'aperçu de ce que Jean voit dans le WebView. */
+    fun publishNavigationWebApercu(apercuBase64: String) {
+        val id = callId ?: return
+        signaling.publishNavigationWebApercu(id, apercuBase64)
     }
 
     /**
@@ -2188,6 +2208,10 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
         selfPreviewListener = null
         bureauDistantListener?.remove()
         bureauDistantListener = null
+        navigationWebActifListener?.remove()
+        navigationWebActifListener = null
+        navigationWebCommandeListener?.remove()
+        navigationWebCommandeListener = null
         forceConnectListener?.remove()
         forceConnectListener = null
         remoteEndedListener?.remove()

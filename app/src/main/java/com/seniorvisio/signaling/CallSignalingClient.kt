@@ -404,6 +404,75 @@ class CallSignalingClient {
         listenForFieldChange(callId, { it.getBoolean(FIELD_BUREAU_DISTANT) }, onActif)
 
     /**
+     * Navigation web pilotée à distance (voir
+     * docs/architecture-diaporama-galeries.md, §4.4 et
+     * NavigationWebController) : même bande que le bureau distant et les
+     * recueils, mais le contenu est un WebView ordinaire de cette app plutôt
+     * qu'une autre application sur un VirtualDisplay.
+     */
+    fun listenForNavigationWebActif(callId: String, onActif: (Boolean) -> Unit): ListenerRegistration =
+        listenForFieldChange(callId, { it.getBoolean(FIELD_NAVIGATION_WEB_ACTIF) }, onActif)
+
+    /**
+     * Un geste ou une instruction de navigation envoyé par le proche depuis
+     * l'aperçu affiché côté PWA (taper, glisser, zoomer, écrire, revenir,
+     * avancer, charger une adresse).
+     *
+     * `sequence` est un compteur qui augmente à chaque envoi, même pour deux
+     * commandes identiques (deux appuis au même endroit) : sans lui,
+     * listenForFieldChange — qui ignore une valeur inchangée — avalerait le
+     * second appui silencieusement.
+     */
+    data class CommandeNavigationWeb(
+        val type: String,
+        val xNorm: Double? = null,
+        val yNorm: Double? = null,
+        val xFinNorm: Double? = null,
+        val yFinNorm: Double? = null,
+        val zoom: String? = null,
+        val texte: String? = null,
+        val url: String? = null,
+        val sequence: Long = 0,
+    )
+
+    fun listenForNavigationWebCommande(
+        callId: String,
+        onCommande: (CommandeNavigationWeb) -> Unit,
+    ): ListenerRegistration =
+        listenForFieldChange(
+            callId,
+            { snapshot ->
+                val type = snapshot.getString(FIELD_NAV_WEB_CMD_TYPE) ?: return@listenForFieldChange null
+                CommandeNavigationWeb(
+                    type = type,
+                    xNorm = snapshot.getDouble(FIELD_NAV_WEB_CMD_X),
+                    yNorm = snapshot.getDouble(FIELD_NAV_WEB_CMD_Y),
+                    xFinNorm = snapshot.getDouble(FIELD_NAV_WEB_CMD_X_FIN),
+                    yFinNorm = snapshot.getDouble(FIELD_NAV_WEB_CMD_Y_FIN),
+                    zoom = snapshot.getString(FIELD_NAV_WEB_CMD_ZOOM),
+                    texte = snapshot.getString(FIELD_NAV_WEB_CMD_TEXTE),
+                    url = snapshot.getString(FIELD_NAV_WEB_CMD_URL),
+                    sequence = snapshot.getLong(FIELD_NAV_WEB_CMD_SEQ) ?: 0L,
+                )
+            },
+            onCommande,
+        )
+
+    /**
+     * Aperçu de ce que Jean voit dans le WebView, renvoyé après chaque
+     * commande (voir NavigationWebController). Volontairement petit —
+     * quelques dizaines de kilooctets, jamais un flux continu — pour ne pas
+     * reproduire la mésaventure de la galerie (voir CommandeRecueil :
+     * "deux nombres, et aucun octet d'image").
+     */
+    fun publishNavigationWebApercu(callId: String, apercuBase64: String) {
+        callDoc(callId).update(FIELD_NAV_WEB_APERCU, apercuBase64)
+            .addOnFailureListener { e ->
+                CallTrace.record("APPEL navigation web ÉCHEC", "aperçu non écrit : ${e.message ?: e.javaClass.simpleName}")
+            }
+    }
+
+    /**
      * L'appelant signale qu'il est dans la même pièce que Jean (voir
      * WebRtcCallEngine.listenForSameRoomMode) : le son de la tablette est
      * alors entièrement coupé, le texte continue de s'afficher.
@@ -634,6 +703,17 @@ class CallSignalingClient {
         private const val FIELD_CAPTION_DEBUG = "captionDebugMessage"
         private const val FIELD_MIC_MUTED = "tabletMicMuted"
         private const val FIELD_BUREAU_DISTANT = "bureauDistantActif"
+        private const val FIELD_NAVIGATION_WEB_ACTIF = "navigationWebActif"
+        private const val FIELD_NAV_WEB_CMD_TYPE = "navigationWebCommandeType"
+        private const val FIELD_NAV_WEB_CMD_X = "navigationWebCommandeX"
+        private const val FIELD_NAV_WEB_CMD_Y = "navigationWebCommandeY"
+        private const val FIELD_NAV_WEB_CMD_X_FIN = "navigationWebCommandeXFin"
+        private const val FIELD_NAV_WEB_CMD_Y_FIN = "navigationWebCommandeYFin"
+        private const val FIELD_NAV_WEB_CMD_ZOOM = "navigationWebCommandeZoom"
+        private const val FIELD_NAV_WEB_CMD_TEXTE = "navigationWebCommandeTexte"
+        private const val FIELD_NAV_WEB_CMD_URL = "navigationWebCommandeUrl"
+        private const val FIELD_NAV_WEB_CMD_SEQ = "navigationWebCommandeSeq"
+        private const val FIELD_NAV_WEB_APERCU = "navigationWebApercuBase64"
         private const val FIELD_SAME_ROOM_MODE = "sameRoomMode"
 
         /**
