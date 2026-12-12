@@ -209,20 +209,35 @@
           <!-- ═══ NAVIGATION WEB PILOTÉE À DISTANCE ═══
 
                Voir docs/architecture-diaporama-galeries.md (§4.4). L'aperçu
-               DEVIENT la zone de pilotage : on tape ou on glisse directement
-               sur l'image pour piloter la page que Jean a sous les yeux (voir
-               app.js, brancherNavigationWeb). La vidéo de Jean reste visible
-               en vignette (remoteVideoNavPip) — on ne la perd pas, on perd
-               juste sa place principale, le temps de naviguer avec lui. -->
-          <video id="remoteVideoNavPip" class="jean-nav-pip hidden" autoplay playsinline muted></video>
+               DEVIENT la zone de pilotage : on tape ou on glisse à un doigt
+               directement sur l'image pour piloter la page que Jean a sous
+               les yeux (voir app.js, brancherNavigationWeb). La vidéo de
+               Jean (remoteVideoNavPip) n'est plus une vignette flottante en
+               coin — posée AU-DESSUS de l'aperçu, sans jamais le recouvrir,
+               on ne perd pas son visage pendant qu'on navigue avec lui.
+
+               Le pincement à deux doigts, le double-tap et le pan à deux
+               doigts (navWebViewport, voir app.js) sont des gestes LOCAUX :
+               ils zooment/déplacent la vue de l'aidant pour mieux viser,
+               sans rien envoyer à la tablette — sauf le pan à deux doigts
+               quand le bouton de bascule ci-dessous est en mode « distant »,
+               où il devient un glissement piloté chez Jean. -->
           <div id="jeanNavigationWeb" class="jean-navigation-web hidden">
-            <img id="navigationWebApercu" alt="Ce que Jean voit sur la page web" draggable="false">
+            <video id="remoteVideoNavPip" class="nav-web-camera hidden" autoplay playsinline muted></video>
+            <div id="navWebViewport" class="nav-web-viewport">
+              <img id="navigationWebApercu" alt="Ce que Jean voit sur la page web" draggable="false">
+            </div>
             <div class="nav-web-bar">
               <button id="navWebBackButton" class="nav-web-btn" aria-label="Page précédente">◀</button>
               <button id="navWebForwardButton" class="nav-web-btn" aria-label="Page suivante">▶</button>
               <input id="navWebAddress" class="nav-web-address" type="text" inputmode="url" placeholder="Adresse ou recherche…">
               <button id="navWebZoomOutButton" class="nav-web-btn" aria-label="Zoomer moins">−</button>
               <button id="navWebZoomInButton" class="nav-web-btn" aria-label="Zoomer plus">+</button>
+              <!-- Bascule ce que fait le pan à deux doigts : voir le
+                   commentaire plus haut et brancherNavigationWeb dans
+                   app.js. Le pincement et le double-tap restent toujours
+                   locaux, quel que soit ce réglage. -->
+              <button id="navWebPanModeButton" class="nav-web-btn" aria-label="Pan à deux doigts : local ou sur la tablette de Jean">🔍 Vue locale</button>
               <button id="navWebKeyboardButton" class="nav-web-btn" aria-label="Clavier distant">⌨️</button>
             </div>
             <div class="nav-web-keyboard-bar hidden" id="navWebKeyboardBar">

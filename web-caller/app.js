@@ -563,11 +563,13 @@ const els = {
   jeanNavigationWeb: el("jeanNavigationWeb"),
   navigationWebApercu: el("navigationWebApercu"),
   remoteVideoNavPip: el("remoteVideoNavPip"),
+  navWebViewport: el("navWebViewport"),
   navWebBackButton: el("navWebBackButton"),
   navWebForwardButton: el("navWebForwardButton"),
   navWebAddress: el("navWebAddress"),
   navWebZoomOutButton: el("navWebZoomOutButton"),
   navWebZoomInButton: el("navWebZoomInButton"),
+  navWebPanModeButton: el("navWebPanModeButton"),
   navWebKeyboardButton: el("navWebKeyboardButton"),
   navWebKeyboardBar: el("navWebKeyboardBar"),
   navWebKeyboardInput: el("navWebKeyboardInput"),
@@ -687,6 +689,27 @@ let recueilOuvertId = null;
 let recueilRang = 0;
 /** Voir brancherNavigationWeb : vrai pendant qu'on pilote la page web de Jean. */
 let navigationWebActif = false;
+// Zoom/pan LOCAUX de l'aperçu (pincement, double-tap) — jamais envoyés à la
+// tablette, voir brancherNavigationWeb. modeDistantPan bascule seulement ce
+// que fait le PAN À DEUX DOIGTS : local (déplace la vue zoomée, par défaut)
+// ou distant (glissement piloté chez Jean, via engine.swipeWeb).
+let navWebZoomLocal = 1;
+let navWebPanX = 0;
+let navWebPanY = 0;
+let navWebModeDistantPan = false;
+
+function appliquerTransformNavWeb() {
+  const img = els.navigationWebApercu;
+  if (!img) return;
+  img.style.transform = `translate(${navWebPanX}px, ${navWebPanY}px) scale(${navWebZoomLocal})`;
+}
+
+function réinitialiserZoomLocalNavWeb() {
+  navWebZoomLocal = 1;
+  navWebPanX = 0;
+  navWebPanY = 0;
+  appliquerTransformNavWeb();
+}
 
 function showState(name) {
   ["idle", "calling", "blocked", "connected"].forEach((s) => {
@@ -721,6 +744,7 @@ function showState(name) {
     els.jeanNavigationWeb && els.jeanNavigationWeb.classList.add("hidden");
     els.remoteVideoNavPip && els.remoteVideoNavPip.classList.add("hidden");
     els.navWebKeyboardBar && els.navWebKeyboardBar.classList.add("hidden");
+    réinitialiserZoomLocalNavWeb();
   }
 
   // Le mode « Sous-titres » ne survit pas à la fin de l'appel. Retiré ici et
@@ -1148,19 +1172,44 @@ function brancherNavigationWeb() {
     els.jeanNavigationWeb.classList.toggle("hidden", !navigationWebActif);
     els.remoteVideoNavPip.classList.toggle("hidden", !navigationWebActif);
     els.openNavigationWebButton.classList.toggle("active", navigationWebActif);
-    if (!navigationWebActif) els.navWebKeyboardBar.classList.add("hidden");
+    if (!navigationWebActif) {
+      els.navWebKeyboardBar.classList.add("hidden");
+      réinitialiserZoomLocalNavWeb();
+    }
     engine.setNavigationWebMode(navigationWebActif);
   });
 
+  on("navWebPanModeButton", "click", () => {
+    navWebModeDistantPan = !navWebModeDistantPan;
+    els.navWebPanModeButton.textContent = navWebModeDistantPan ? "📡 Sur la tablette" : "🔍 Vue locale";
+    els.navWebPanModeButton.classList.toggle("active", navWebModeDistantPan);
+  });
+
+  const img = els.navigationWebApercu;
+  const viewport = els.navWebViewport;
+
+  function contraindrePanNavWeb() {
+    if (!viewport) return;
+    const rect = viewport.getBoundingClientRect();
+    const minX = rect.width * (1 - navWebZoomLocal);
+    const minY = rect.height * (1 - navWebZoomLocal);
+    navWebPanX = Math.min(0, Math.max(minX, navWebPanX));
+    navWebPanY = Math.min(0, Math.max(minY, navWebPanY));
+  }
+
   /**
-   * La position d'un point dans l'IMAGE RÉELLEMENT AFFICHÉE, pas dans la
-   * boîte de l'élément : object-fit: contain laisse des bandes vides sur un
-   * côté dès que les proportions de l'aperçu diffèrent de celles de la
-   * bande chez Jean, et une coordonnée qui ignorerait ces bandes viserait
-   * systématiquement à côté.
+   * Position normalisée (0..1) d'un point ÉCRAN dans l'image RÉELLEMENT
+   * AFFICHÉE chez Jean — en tenant compte à la fois des bandes vides de
+   * l'object-fit: contain (décalageX/Y) et du zoom/pan LOCAL appliqué par
+   * pincement ou double-tap (navWebPanX/Y/navWebZoomLocal). Toujours
+   * calculée depuis le rectangle du CONTENEUR (navWebViewport, jamais
+   * transformé), jamais depuis celui de l'image elle-même, qui lui bouge
+   * avec le zoom local — sans quoi une coordonnée viserait à côté dès
+   * qu'on a zoomé pour mieux voir avant de taper.
    */
-  function coordsNormalisées(img, clientX, clientY) {
-    const rect = img.getBoundingClientRect();
+  function coordsNormalisées(clientX, clientY) {
+    if (!viewport || !img) return null;
+    const rect = viewport.getBoundingClientRect();
     const nw = img.naturalWidth;
     const nh = img.naturalHeight;
     if (!nw || !nh || !rect.width || !rect.height) return null;
@@ -1169,38 +1218,153 @@ function brancherNavigationWeb() {
     const hauteurAffichée = nh * échelle;
     const décalageX = (rect.width - largeurAffichée) / 2;
     const décalageY = (rect.height - hauteurAffichée) / 2;
-    const x = (clientX - rect.left - décalageX) / largeurAffichée;
-    const y = (clientY - rect.top - décalageY) / hauteurAffichée;
+    // Position dans la boîte NON transformée du conteneur, avant pan/zoom :
+    const localX = (clientX - rect.left - navWebPanX) / navWebZoomLocal;
+    const localY = (clientY - rect.top - navWebPanY) / navWebZoomLocal;
+    const x = (localX - décalageX) / largeurAffichée;
+    const y = (localY - décalageY) / hauteurAffichée;
     if (x < 0 || y < 0 || x > 1 || y > 1) return null;
     return { x, y };
   }
 
-  const img = els.navigationWebApercu;
-  let départ = null;
-  if (img) {
-    img.addEventListener("pointerdown", (e) => {
-      const point = coordsNormalisées(img, e.clientX, e.clientY);
-      if (!point) return;
-      départ = { ...point, t: Date.now() };
-      img.setPointerCapture(e.pointerId);
-    });
-    img.addEventListener("pointerup", (e) => {
-      if (!départ) return;
-      const point = coordsNormalisées(img, e.clientX, e.clientY) || départ;
-      const distance = Math.hypot(point.x - départ.x, point.y - départ.y);
-      const durée = Date.now() - départ.t;
-      // Un bref appui presque immobile est un tap ; tout le reste est un
-      // glissement — le seuil de distance est en fraction de l'image (0.02
-      // ≈ deux pourcents de sa largeur), pas en pixels, pour rester
-      // pertinent quel que soit l'écran du proche.
-      if (distance < 0.02 && durée < 500) {
-        engine.tapWeb(départ.x, départ.y);
-      } else {
-        engine.swipeWeb(départ.x, départ.y, point.x, point.y);
+  /**
+   * Zoome localement en gardant le point écran (clientX, clientY) fixe sous
+   * le doigt. La même formule sert au pincement (appelée à chaque mouvement
+   * avec le milieu courant des deux doigts — un milieu qui ne fait que
+   * dériver, sans changement de distance, en ressort comme un pan pur) et
+   * au double-tap (appelée une fois, avec le point visé). Le clampage qui
+   * suit force naturellement pan=0 dès que zoomLocal revient à 1.
+   */
+  function zoomerAutourNavWeb(clientX, clientY, zNew) {
+    if (!viewport) return;
+    const rect = viewport.getBoundingClientRect();
+    const localX = (clientX - rect.left - navWebPanX) / navWebZoomLocal;
+    const localY = (clientY - rect.top - navWebPanY) / navWebZoomLocal;
+    zNew = Math.min(ZOOM_LOCAL_MAX, Math.max(1, zNew));
+    navWebPanX = clientX - rect.left - zNew * localX;
+    navWebPanY = clientY - rect.top - zNew * localY;
+    navWebZoomLocal = zNew;
+    contraindrePanNavWeb();
+    appliquerTransformNavWeb();
+  }
+
+  const ZOOM_LOCAL_MAX = 6;
+  const ZOOM_LOCAL_DOUBLE_TAP = 4;
+  const SEUIL_TAP = 0.02;
+  const DURÉE_TAP_MS = 500;
+  const DÉLAI_DOUBLE_TAP_MS = 280;
+  const SEUIL_DOUBLE_TAP_PX = 36;
+  const SEUIL_PAN_DISTANT_PX = 14;
+
+  function distanceEntre(p1, p2) { return Math.hypot(p1.x - p2.x, p1.y - p2.y); }
+  function milieuEntre(p1, p2) { return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }; }
+
+  if (img && viewport) {
+    const pointeurs = new Map(); // pointerId -> {x, y} en coordonnées écran
+    let départ1Doigt = null; // tap/glissement À UN DOIGT, toujours piloté chez Jean
+    let pincement = null; // { distance, zoomDépart, milieu } au début d'un geste à deux doigts
+    let dernierMilieuPanDistant = null; // dernier point envoyé, pour le pan distant par petits pas
+    let dernierTap = null; // { x, y, clientX, clientY, t } pour détecter le double-tap
+    let simpleTapEnAttente = null; // id du minuteur du tap simple retardé (voir traiterTapNavWeb)
+
+    function traiterTapNavWeb(point) {
+      // Un tap à un doigt peut être le premier des deux d'un double-tap
+      // (zoom local x4) : on retarde son envoi à la tablette pour voir s'il
+      // en arrive un second tout près — sans ce délai, un double-tap
+      // enverrait AUSSI deux taps inutiles chez Jean, en plus de zoomer ici.
+      if (
+        dernierTap &&
+        Date.now() - dernierTap.t < DÉLAI_DOUBLE_TAP_MS &&
+        Math.hypot(point.clientX - dernierTap.clientX, point.clientY - dernierTap.clientY) < SEUIL_DOUBLE_TAP_PX
+      ) {
+        if (simpleTapEnAttente) { clearTimeout(simpleTapEnAttente); simpleTapEnAttente = null; }
+        dernierTap = null;
+        const cible = navWebZoomLocal > 1.5 ? 1 : ZOOM_LOCAL_DOUBLE_TAP;
+        zoomerAutourNavWeb(point.clientX, point.clientY, cible);
+        return;
       }
-      départ = null;
+      dernierTap = point;
+      simpleTapEnAttente = setTimeout(() => {
+        simpleTapEnAttente = null;
+        dernierTap = null;
+        engine.tapWeb(point.x, point.y);
+      }, DÉLAI_DOUBLE_TAP_MS);
+    }
+
+    img.addEventListener("pointerdown", (e) => {
+      img.setPointerCapture(e.pointerId);
+      pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (pointeurs.size === 1) {
+        const point = coordsNormalisées(e.clientX, e.clientY);
+        départ1Doigt = point ? { ...point, clientX: e.clientX, clientY: e.clientY, t: Date.now() } : null;
+      } else if (pointeurs.size === 2) {
+        // Un deuxième doigt arrive : ce n'est plus un geste à un doigt, même
+        // s'il avait déjà commencé (tap en attente compris).
+        départ1Doigt = null;
+        if (simpleTapEnAttente) { clearTimeout(simpleTapEnAttente); simpleTapEnAttente = null; }
+        const [p1, p2] = [...pointeurs.values()];
+        pincement = { distance: distanceEntre(p1, p2), zoomDépart: navWebZoomLocal, milieu: milieuEntre(p1, p2) };
+        dernierMilieuPanDistant = pincement.milieu;
+      }
     });
-    img.addEventListener("pointercancel", () => { départ = null; });
+
+    img.addEventListener("pointermove", (e) => {
+      if (!pointeurs.has(e.pointerId)) return;
+      pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointeurs.size !== 2 || !pincement) return;
+
+      const [p1, p2] = [...pointeurs.values()];
+      const milieuActuel = milieuEntre(p1, p2);
+
+      if (navWebModeDistantPan) {
+        // Pan à deux doigts PILOTÉ : un glissement sur la tablette de Jean,
+        // par petits pas, plutôt qu'un zoom local (voir le bouton de
+        // bascule navWebPanModeButton). On réutilise swipeWeb — pas de
+        // nouveau protocole à ajouter côté Android pour ça.
+        const déplacement = distanceEntre(milieuActuel, dernierMilieuPanDistant);
+        if (déplacement > SEUIL_PAN_DISTANT_PX) {
+          const départNorm = coordsNormalisées(dernierMilieuPanDistant.x, dernierMilieuPanDistant.y);
+          const finNorm = coordsNormalisées(milieuActuel.x, milieuActuel.y);
+          if (départNorm && finNorm) engine.swipeWeb(départNorm.x, départNorm.y, finNorm.x, finNorm.y);
+          dernierMilieuPanDistant = milieuActuel;
+        }
+      } else {
+        // Pincement = zoom local ; déplacement du milieu sans pincer = pan
+        // local — la même fonction gère les deux à la fois, voir
+        // zoomerAutourNavWeb.
+        const distanceActuelle = distanceEntre(p1, p2);
+        const ratio = pincement.distance > 1 ? distanceActuelle / pincement.distance : 1;
+        zoomerAutourNavWeb(milieuActuel.x, milieuActuel.y, pincement.zoomDépart * ratio);
+      }
+    });
+
+    function finGesteNavWeb(e) {
+      pointeurs.delete(e.pointerId);
+      if (pointeurs.size < 2) pincement = null;
+
+      if (pointeurs.size === 0 && départ1Doigt) {
+        const point = coordsNormalisées(e.clientX, e.clientY) || départ1Doigt;
+        const déplacement = Math.hypot(point.x - départ1Doigt.x, point.y - départ1Doigt.y);
+        const durée = Date.now() - départ1Doigt.t;
+        // Un bref appui presque immobile est un tap ; tout le reste est un
+        // glissement — le seuil de distance est en fraction de l'image
+        // (0.02 ≈ deux pourcents de sa largeur), pas en pixels, pour rester
+        // pertinent quel que soit l'écran du proche.
+        if (déplacement < SEUIL_TAP && durée < DURÉE_TAP_MS) {
+          traiterTapNavWeb(départ1Doigt);
+        } else {
+          engine.swipeWeb(départ1Doigt.x, départ1Doigt.y, point.x, point.y);
+        }
+        départ1Doigt = null;
+      }
+    }
+    img.addEventListener("pointerup", finGesteNavWeb);
+    img.addEventListener("pointercancel", (e) => {
+      pointeurs.delete(e.pointerId);
+      if (pointeurs.size < 2) pincement = null;
+      départ1Doigt = null;
+    });
   }
 
   on("navWebBackButton", "click", () => engine.backWeb());
