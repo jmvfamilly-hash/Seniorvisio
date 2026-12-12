@@ -55,6 +55,15 @@ class NavigationWebController(
         webView.settings.domStorageEnabled = true
         webView.settings.loadWithOverviewMode = true
         webView.settings.useWideViewPort = true
+        // Sans ça, zoomIn()/zoomOut() (voir executer, commande "zoom") ne
+        // font RIEN — signalé après essai comme "la mécanique d'interaction
+        // ne fonctionne pas". displayZoomControls à faux : les boutons +/-
+        // natifs d'Android ne doivent jamais apparaître À L'ÉCRAN DE JEAN,
+        // seuls ceux du PWA (navWebZoomInButton/navWebZoomOutButton)
+        // pilotent ce zoom.
+        webView.settings.setSupportZoom(true)
+        webView.settings.builtInZoomControls = true
+        webView.settings.displayZoomControls = false
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
                 CallTrace.record("APPEL navigation web", "page chargée : $url")
@@ -189,7 +198,14 @@ class NavigationWebController(
         private const val TAG = "NavigationWeb"
         private const val APERCU_DELAI_GESTE_MS = 350L
         private const val SWIPE_PAS_MS = 12L
-        private const val APERCU_LARGEUR_MAX = 420
-        private const val APERCU_QUALITE_JPEG = 45
+        // 420px/qualité 45 — signalé après essai comme "illisible, résolution
+        // trop dégradée" : un texte de page web ordinaire, déjà petit, ne
+        // survit pas à une recompression aussi sévère. Remontés à 800/60 :
+        // un JPEG de cette taille à cette qualité reste de l'ordre de la
+        // centaine de kilooctets une fois encodé en base64 (le seuil à
+        // surveiller est le document Firestore entier, 1 Mio), pour un gain
+        // de lisibilité net sur du texte.
+        private const val APERCU_LARGEUR_MAX = 800
+        private const val APERCU_QUALITE_JPEG = 60
     }
 }
