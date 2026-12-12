@@ -408,6 +408,30 @@ direct ») et le vrai bas de l'écran, juste au-dessus de la barre système.
   disparu (zone 3, voyant et page web vont bien jusqu'au bord), aussi bien
   en portrait qu'en paysage.
 
+**Question posée en retour (12/12, même journée)** : *« Pourquoi la fenêtre
+de la visio n'est-elle pas simplement occupée par la vue internet en mode
+navigation ? Elle hériterait de son comportement dynamique et de sa taille »*
+— remarque juste : `fitVideoAboveCaptions` (vidéo) et
+`ajusterBandeNavigationWeb` (page web) refaisaient chacune le même calcul de
+position de leur côté, et ont fini par diverger plusieurs fois d'affilée
+cette session (c'est exactement ce que les trois essais précédents viennent
+de corriger un par un). Impossible de fusionner les deux VUES — l'une est un
+`SurfaceViewRenderer` WebRTC, l'autre un `WebView`, deux types Android
+différents, qui ne peuvent pas être la même instance — mais rien n'imposait
+deux CALCULS séparés.
+- **Fait** : extraction d'une seule fonction,
+  `hauteurAuDessusDesSousTitres(root)`, que `fitVideoAboveCaptions` et
+  `ajusterBandeNavigationWeb` appellent désormais toutes les deux — la page
+  web hérite structurellement de la position de la vidéo qu'elle remplace à
+  l'écran, au lieu de la reproduire à la main. Les deux ne peuvent plus
+  diverger : un futur changement de ce calcul s'applique aux deux d'un coup.
+  Fichier : `IncomingCallActivity.kt`, branche
+  `claude/android-apk-debug-build-d3zwgj`, commit `8034a8c`.
+- **Vérifié par CI** : build validation `val148`, run `49027989979`, vert —
+  `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-49027989979/seniorvisio-validation-val148.apk`
+- Refactor pur, aucun changement de comportement attendu par rapport à
+  `val147`.
+
 **Décisions déjà prises avec l'utilisateur** :
 - Périmètre : **seulement la fonction pendant un appel** — la galerie
   d'accueil (`Recueil`/`OrdonnanceurPhotos`) n'est pas touchée, elle marche
