@@ -142,11 +142,14 @@
     <!-- ═══ NAVIGATION WEB PILOTÉE À DISTANCE ═══
 
          Voir docs/architecture-diaporama-galeries.md (§4.4) et
-         NavigationWebController. Même bande que surfaceBureauDistant et
-         hoteRecueil ci-dessus, pour la même raison — sous-titres jamais
-         recouverts. Remplace directement la figure de l'appelant
-         (remoteRenderer) par une page web ordinaire, que le proche pilote
-         en touchant l'aperçu affiché côté PWA.
+         NavigationWebController. Positionnée comme remoteRenderer (voir
+         IncomingCallActivity.ajusterBandeNavigationWeb/fitVideoAboveCaptions),
+         jusqu'en haut de l'écran — PAS comme surfaceBureauDistant et
+         hoteRecueil, posés plus bas sous la bande d'information. Remplace
+         directement la figure de l'appelant (remoteRenderer) par une page
+         web ordinaire, que le proche pilote en touchant l'aperçu affiché
+         côté PWA ; les sous-titres, eux, restent toujours réservés en bas,
+         comme pour la vidéo.
 
          GONE par défaut : seulement quand le proche active ce mode depuis
          le PWA (voir CallSignalingClient.listenForNavigationWebActif). -->

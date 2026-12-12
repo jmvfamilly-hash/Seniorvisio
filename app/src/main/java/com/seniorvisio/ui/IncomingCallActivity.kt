@@ -94,6 +94,13 @@ class IncomingCallActivity : AppCompatActivity() {
      */
     private lateinit var groupeRaccrocher: LinearLayout
 
+    /**
+     * La zone 3 (transcription de l'appel, voir view_home_zones.xml) — gardée
+     * ici pour lui réserver, en portrait, la largeur que prend groupeRaccrocher
+     * posé à côté d'elle plutôt que par-dessus (voir applyOrientationLayout).
+     */
+    private lateinit var zoneCall: View
+
     /** Répondre sans attendre la fin du décompte. Masqué dès la connexion (voir connectVideoCall). */
     private lateinit var buttonAnswerNow: Button
     private var isConnected = false
@@ -334,6 +341,7 @@ class IncomingCallActivity : AppCompatActivity() {
         val countdownFill = findViewById<View>(R.id.countdownProgressFill)
         buttonBlock = findViewById(R.id.buttonBlock)
         groupeRaccrocher = findViewById(R.id.groupeRaccrocher)
+        zoneCall = findViewById(R.id.zoneCall)
         buttonAnswerNow = findViewById(R.id.buttonAnswerNow)
 
         // Prénom renseigné côté PWA (panneau "Qui appelle ?") affiché quand il
@@ -1168,6 +1176,30 @@ class IncomingCallActivity : AppCompatActivity() {
     private fun ajusterBandeRecueil() = poserBande(hoteRecueil)
 
     /**
+     * Rend la zone 3 (transcription de l'appel) un peu moins haute, SEULEMENT
+     * sur cet écran d'appel — l'écran d'accueil garde le tiers d'écran prévu
+     * pour elle (voir view_home_zones.xml), d'où un réglage en code ici
+     * plutôt qu'un poids changé dans le XML partagé, qui aurait aussi réduit
+     * le bandeau d'un message du répondeur ou d'un mot public affiché hors
+     * appel.
+     *
+     * Les deux lignes affichées pendant un appel n'ont pas besoin de tout le
+     * tiers d'écran qui leur est réservé : fitTextToVisibleLines (voir
+     * RollingCaptionZone) plafonne déjà leur taille de police
+     * (MAX_TEXT_SIZE_PX), si bien qu'au-delà d'une certaine hauteur, le texte
+     * ne grandit plus et le reste n'est plus que du vide centré — signalé
+     * après essai. Ce vide revient à la vidéo/page web juste au-dessus (voir
+     * fitVideoAboveCaptions et ajusterBandeNavigationWeb, qui se calent sur
+     * le haut de cette même zone).
+     */
+    private fun réduireZoneCallPourAppel() {
+        val params = zoneCall.layoutParams as? LinearLayout.LayoutParams ?: return
+        if (params.weight == ZONE_CALL_POIDS_EN_APPEL) return
+        params.weight = ZONE_CALL_POIDS_EN_APPEL
+        zoneCall.layoutParams = params
+    }
+
+    /**
      * Active ou ferme le bureau Android distant demandé depuis le PWA (voir
      * CallSignalingClient.listenForBureauDistant). Même bande que le
      * recueil, pour la même raison : les sous-titres ne doivent jamais être
@@ -1259,11 +1291,35 @@ class IncomingCallActivity : AppCompatActivity() {
         webView.visibility = View.VISIBLE
         remoteRendererRef?.visibility = View.INVISIBLE
         zones.setBackground(HomeZonesController.Background.SLIDESHOW)
-        poserBande(webView)
+        ajusterBandeNavigationWeb()
         CallTrace.record("APPEL navigation web", "activée")
     }
 
-    private fun ajusterBandeNavigationWeb() = poserBande(webViewNavigationWeb)
+    /**
+     * Pose la page web pilotée jusqu'en haut de l'écran, comme la vidéo du
+     * proche qu'elle remplace à cet instant (voir fitVideoAboveCaptions) —
+     * et non sous la bande d'information, comme poserBande/bandeDeConsultation
+     * (utilisées par le recueil et le bureau distant) : demandé après essai,
+     * la page web laissait sinon un bandeau vide à l'endroit même où la
+     * météo s'affiche d'habitude, alors que la vidéo, elle, va déjà jusqu'en
+     * haut à ce même endroit. Une page web n'a pas de titre fixe près du
+     * bord qui risquerait de s'y retrouver caché, contrairement au titre
+     * d'un recueil ou aux icônes d'un bureau distant — rien n'empêche donc
+     * de la traiter comme la vidéo plutôt que comme eux.
+     */
+    private fun ajusterBandeNavigationWeb() {
+        val webView = webViewNavigationWeb ?: return
+        if (webView.visibility != View.VISIBLE) return
+        val root = findViewById<View>(R.id.callRoot) ?: return
+        if (root.height == 0) return
+        val minimum = root.height / 3
+        val cible = (zones.topOfVisibleTextZones() ?: root.height).coerceAtLeast(minimum)
+        val params = webView.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (params.height == cible && params.topMargin == 0) return
+        params.topMargin = 0
+        params.height = cible
+        webView.layoutParams = params
+    }
 
     private fun connectVideoCall() {
         // Deux chemins mènent ici (fin du décompte et demande de connexion
@@ -1390,6 +1446,7 @@ class IncomingCallActivity : AppCompatActivity() {
         // d'une vue neuve ou d'une vue réutilisée.
         afficherBureauDistant(false)
         afficherNavigationWeb(false)
+        réduireZoneCallPourAppel()
         setupCaptionMode()
         callEngine.listenForSlideshowPhoto { photoBase64 -> showSlideshowPhoto(photoBase64) }
         callEngine.listenForSelfPreviewMode { enabled ->
@@ -1610,11 +1667,15 @@ class IncomingCallActivity : AppCompatActivity() {
      * recalculée à la main à chaque rotation, à chaque changement de taille de
      * texte et à chaque changement du nombre de lignes.
      *
-     * En portrait, le bouton Bloquer/Raccrocher reste en bas à droite. En
-     * paysage, où les zones de texte occupent toute la largeur jusqu'assez
-     * bas, il passe en haut à droite, par-dessus la vidéo du proche plutôt que
-     * sur le texte — la miniature de Jean (localRenderer, elle aussi en haut à
-     * droite par défaut) descend d'autant pour ne pas être recouverte.
+     * En portrait, le bouton Bloquer/Raccrocher reste en bas à droite, mais à
+     * côté de la zone 3 (transcription de l'appel) plutôt que par-dessus :
+     * elle lui laisse sa largeur (voir réserverLargeurPourRaccrocher) au lieu
+     * de se faire recouvrir au moment précis où elle affiche le plus de
+     * texte. En paysage, où les zones de texte occupent toute la largeur
+     * jusqu'assez bas, le bouton passe en haut à droite, par-dessus la vidéo
+     * du proche plutôt que sur le texte — la miniature de Jean (localRenderer,
+     * elle aussi en haut à droite par défaut) descend d'autant pour ne pas
+     * être recouverte, et la zone 3 retrouve alors toute sa largeur.
      */
     private fun applyOrientationLayout(orientation: Int) {
         val localRenderer = localRendererRef ?: return
@@ -1633,6 +1694,7 @@ class IncomingCallActivity : AppCompatActivity() {
             marginEnd = if (isLandscape) margin16 else (24 * density).roundToInt()
             groupeRaccrocher.layoutParams = this
         }
+        réserverLargeurPourRaccrocher(isLandscape)
 
         (localRenderer.layoutParams as FrameLayout.LayoutParams).apply {
             gravity = Gravity.TOP or Gravity.END
@@ -1644,6 +1706,39 @@ class IncomingCallActivity : AppCompatActivity() {
             // haut.
             topMargin = if (isLandscape) margin16 + (132 * density).roundToInt() else margin16
             localRenderer.layoutParams = this
+        }
+    }
+
+    /**
+     * Réserve, dans la zone 3 (transcription de l'appel), la largeur que
+     * prend groupeRaccrocher posé à côté d'elle — seulement en portrait,
+     * seul cas où les deux se superposaient (voir applyOrientationLayout) ;
+     * en paysage le bouton est déjà ailleurs, et la zone retrouve toute sa
+     * largeur.
+     *
+     * groupeRaccrocher est en wrap_content : sa largeur réelle (texte
+     * "Bloquez si vous le souhaitez" ou "Raccrocher" une fois connecté,
+     * selon la taille de police de l'appareil) n'est connue qu'après une
+     * passe de mise en page, d'où le post() plutôt qu'une valeur fixe qui
+     * aurait fini par ne plus correspondre au bouton réellement affiché.
+     */
+    private fun réserverLargeurPourRaccrocher(isLandscape: Boolean) {
+        val params = zoneCall.layoutParams as? LinearLayout.LayoutParams ?: return
+        if (isLandscape) {
+            if (params.marginEnd != 0) {
+                params.marginEnd = 0
+                zoneCall.layoutParams = params
+            }
+            return
+        }
+        groupeRaccrocher.post {
+            val largeurBouton = groupeRaccrocher.width
+            if (largeurBouton == 0) return@post
+            val réserve = largeurBouton + (24 * resources.displayMetrics.density).roundToInt()
+            val p = zoneCall.layoutParams as? LinearLayout.LayoutParams ?: return@post
+            if (p.marginEnd == réserve) return@post
+            p.marginEnd = réserve
+            zoneCall.layoutParams = p
         }
     }
 
@@ -2055,6 +2150,17 @@ class IncomingCallActivity : AppCompatActivity() {
          * toute la règle est que rien ne surprenne Jean.
          */
         private const val VIDEO_RESIZE_MS = 400L
+
+        /**
+         * Poids de la zone 3 pendant un appel, contre 1f à l'accueil (voir
+         * view_home_zones.xml et réduireZoneCallPourAppel) — environ les
+         * deux tiers de sa hauteur habituelle, le reste revenant à la vidéo
+         * ou à la page web juste au-dessus. Une première estimation, à
+         * affiner après vérification sur la tablette plutôt qu'un calcul au
+         * pixel près : ce que « presque une ligne » représente dépend de la
+         * résolution de l'écran.
+         */
+        private const val ZONE_CALL_POIDS_EN_APPEL = 0.65f
 
         /** Voir demarrerTransitionCouleurAppel : la demande fixe dix secondes. */
         private const val TRANSITION_COULEUR_MS = 10_000L
