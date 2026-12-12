@@ -1345,14 +1345,32 @@ class IncomingCallActivity : AppCompatActivity() {
         val webView = webViewNavigationWeb ?: return
         if (webView.visibility != View.VISIBLE) return
         val root = findViewById<View>(R.id.callRoot) ?: return
-        if (root.height == 0) return
-        val minimum = root.height / 3
-        val cible = (zones.topOfVisibleTextZones() ?: root.height).coerceAtLeast(minimum)
+        val cible = hauteurAuDessusDesSousTitres(root) ?: return
         val params = webView.layoutParams as? FrameLayout.LayoutParams ?: return
         if (params.height == cible && params.topMargin == 0) return
         params.topMargin = 0
         params.height = cible
         webView.layoutParams = params
+    }
+
+    /**
+     * La hauteur que vidéo ET page web partagent — un seul calcul, pour que
+     * les deux se calent STRICTEMENT à la même place. Avant cette fonction,
+     * fitVideoAboveCaptions et ajusterBandeNavigationWeb refaisaient chacune
+     * le même calcul de leur côté ; elles ont fini par diverger (l'une allait
+     * jusqu'en haut, l'autre pas) le temps qu'une des deux copies soit
+     * retouchée sans l'autre — signalé trois fois de suite après essai avant
+     * que cette fonction n'existe. La page web n'a pas de comportement
+     * propre à elle : elle HÉRITE de celui de la vidéo qu'elle remplace à
+     * l'écran, au pixel près.
+     *
+     * `null` si root n'est pas encore mesurée (hauteur nulle) — aux appelants
+     * de renoncer silencieusement, comme avant.
+     */
+    private fun hauteurAuDessusDesSousTitres(root: View): Int? {
+        if (root.height == 0) return null
+        val minimum = root.height / 3
+        return (zones.topOfVisibleTextZones() ?: root.height).coerceAtLeast(minimum)
     }
 
     private fun connectVideoCall() {
@@ -1621,7 +1639,6 @@ class IncomingCallActivity : AppCompatActivity() {
         if (modeSousTitres) return
         val renderer = remoteRendererRef ?: return
         val root = findViewById<View>(R.id.callRoot) ?: return
-        if (root.height == 0) return
         // Plancher indispensable, et pas seulement esthétique : l'ordre des
         // zones est réglable, et rien n'interdit de mettre une zone de texte
         // en tête — la bande libre au-dessus d'elle serait alors nulle. Un
@@ -1631,9 +1648,10 @@ class IncomingCallActivity : AppCompatActivity() {
         //
         // Sous ce plancher, on revient au comportement d'avant : le texte se
         // pose par-dessus l'image, qui est dessinée sous les zones. Une
-        // dégradation lisible, jamais un écran noir.
-        val minimum = root.height / 3
-        val cible = (zones.topOfVisibleTextZones() ?: root.height).coerceAtLeast(minimum)
+        // dégradation lisible, jamais un écran noir. Même plancher, même
+        // calcul que la page web (voir hauteurAuDessusDesSousTitres) : les
+        // deux doivent rester strictement alignées.
+        val cible = hauteurAuDessusDesSousTitres(root) ?: return
         val params = renderer.layoutParams as? FrameLayout.LayoutParams ?: return
         if (params.height == cible) return
         // Les proportions de la BANDE, à côté de celles du flux que le journal
