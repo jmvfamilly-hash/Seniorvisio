@@ -255,7 +255,10 @@ class IncomingCallActivity : AppCompatActivity() {
         hideNavigationBar()
 
         findViewById<TextView>(R.id.textBuildRev).text = Environnement.étiquetteVersion()
-        KioskManager.startIfDeviceOwner(this)
+        // allowHome = false : voir KioskManager.startIfDeviceOwner. Le seul
+        // moyen de quitter cet écran est la fin réelle de l'appel (raccroché,
+        // bloqué, connexion perdue), jamais le bouton Accueil.
+        KioskManager.startIfDeviceOwner(this, allowHome = false)
 
         // Les trois zones sont en place dès la sonnerie, pas seulement une
         // fois connecté — mais la zone d'information, elle, s'efface tout de

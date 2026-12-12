@@ -34,8 +34,20 @@ object KioskManager {
      * @param homeActivity à renseigner uniquement depuis l'écran d'accueil :
      *   cette activité devient alors le lanceur de la tablette. Les autres
      *   écrans (ex. l'appel entrant) se contentent du verrouillage kiosque.
+     * @param allowHome faux depuis l'écran d'appel (voir IncomingCallActivity) :
+     *   sans ça, le bouton Accueil ramène Senior Visio sur son propre écran
+     *   d'accueil en laissant l'appel en cours vivre sans écran, sans jamais
+     *   déclencher son nettoyage (onDestroy n'arrive jamais) — le proche reste
+     *   persuadé que l'appel continue alors que plus personne ne le regarde.
+     *   Repéré avec le bureau Android distant : Jean/l'intervenant appuie sur
+     *   Accueil pour revenir de la fenêtre pilotée, et se retrouve sur
+     *   l'horloge pendant que l'appel continue en silence derrière.
      */
-    fun startIfDeviceOwner(activity: Activity, homeActivity: Class<out Activity>? = null) {
+    fun startIfDeviceOwner(
+        activity: Activity,
+        homeActivity: Class<out Activity>? = null,
+        allowHome: Boolean = true,
+    ) {
         // ═══ LA VARIANTE DE VALIDATION NE VERROUILLE JAMAIS RIEN ═══
         //
         // Le test qui suit — être Device Owner — suffisait tant qu'il n'y
@@ -64,7 +76,7 @@ object KioskManager {
         // d'attendre son expiration.
         cancelBrowserAccessTimeout()
         dpm.setLockTaskPackages(admin, standardLockTaskPackages(activity))
-        allowHomeButton(dpm, admin)
+        setHomeButtonAllowed(dpm, admin, allowHome)
         grantLocationPermissionSilently(activity, dpm, admin)
         if (homeActivity != null) registerAsHomeApp(activity, dpm, admin, homeActivity)
 
@@ -78,19 +90,24 @@ object KioskManager {
     }
 
     /**
-     * Réactive le bouton Accueil, désactivé par défaut en mode kiosque.
+     * Active ou retire le bouton Accueil, désactivé par défaut en mode
+     * kiosque (voir [startIfDeviceOwner]).
      *
-     * GLOBAL_ACTIONS (menu du bouton Marche/Arrêt) est conservé au passage :
-     * il est actif par défaut tant qu'on n'appelle pas setLockTaskFeatures, et
-     * le retirer priverait un intervenant sur place du seul moyen d'éteindre
-     * proprement la tablette.
+     * GLOBAL_ACTIONS (menu du bouton Marche/Arrêt) est conservé dans tous les
+     * cas : il est actif par défaut tant qu'on n'appelle pas
+     * setLockTaskFeatures, et le retirer priverait un intervenant sur place
+     * du seul moyen d'éteindre proprement la tablette.
      */
-    private fun allowHomeButton(dpm: DevicePolicyManager, admin: ComponentName) {
+    private fun setHomeButtonAllowed(dpm: DevicePolicyManager, admin: ComponentName, allowed: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
         dpm.setLockTaskFeatures(
             admin,
-            DevicePolicyManager.LOCK_TASK_FEATURE_HOME or
+            if (allowed) {
+                DevicePolicyManager.LOCK_TASK_FEATURE_HOME or
+                    DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS
+            } else {
                 DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS
+            }
         )
     }
 
