@@ -174,6 +174,18 @@ de Jean reste visible (vignette) — elle n'est pas remplacée par l'aperçu.
   (`NavigationWebController.kt` + câblage `IncomingCallActivity`/
   `WebRtcCallEngine`/`CallSignalingClient`) ; PWA sur `validation`
   (`webrtc-engine.js`, `app.js`, `index.html`, `style.css`).
+- **Vérifié par CI, les deux au vert** : build validation `val142`, run
+  `49001350359` —
+  `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-49001350359/seniorvisio-validation-val142.apk`
+  (quatre essais intermédiaires ont échoué : signature `PixelCopy.request`
+  mal typée, puis surcharge introuvable pour une `View` nue à ce
+  `compileSdk`, abandonnée au profit de `View.draw(Canvas)`, puis un
+  import manquant). PWA déployé avec succès sur
+  `seniorvisio-test.web.app` (commit `cb54c29`).
+- **Reste à vérifier sur `test_tablet`** : l'aperçu `View.draw(Canvas)`
+  peut rendre vide sur un WebView matériellement accéléré selon la
+  version d'Android — à confirmer avant d'aller plus loin (PixelCopy en
+  secours si besoin).
 - **Bureau distant (`VirtualDisplay`+Chrome)** : laissé tel quel, inchangé,
   toujours accessible via `bureauDistantToggle`. Question de coexistence
   vs remplacement toujours **non tranchée** avec l'utilisateur.
