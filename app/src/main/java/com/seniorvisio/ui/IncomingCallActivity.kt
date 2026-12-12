@@ -1379,6 +1379,23 @@ class IncomingCallActivity : AppCompatActivity() {
         buttonBlock.text = "Raccrocher"
         remoteRendererRef = remoteRenderer
         localRendererRef = localRenderer
+        // ═══ REPARTIR D'UN ÉTAT PROPRE, MÊME SUR UNE ACTIVITÉ RÉUTILISÉE ═══
+        //
+        // L'activité est en launchMode singleTask (voir AndroidManifest) et
+        // peut donc être réutilisée d'un appel au suivant, sans repasser par
+        // onCreate() : si le bureau distant ou la navigation web étaient
+        // restés affichés au moment où l'appel PRÉCÉDENT s'est terminé sans
+        // repasser par leur fermeture propre, ils réapparaissaient tout seuls
+        // sur ce nouvel appel, avant même que le proche n'ait rien demandé.
+        //
+        // listenForBureauDistant/listenForNavigationWebActif ci-dessous ne
+        // réagissent qu'à un CHANGEMENT du champ Firestore — un document tout
+        // neuf, qui ne porte pas encore ce champ, ne déclenche jamais leur
+        // callback et ne dit donc rien sur l'état de départ. Ce reset
+        // explicite, lui, s'applique à chaque connexion, qu'elle reparte
+        // d'une vue neuve ou d'une vue réutilisée.
+        afficherBureauDistant(false)
+        afficherNavigationWeb(false)
         setupCaptionMode()
         callEngine.listenForSlideshowPhoto { photoBase64 -> showSlideshowPhoto(photoBase64) }
         callEngine.listenForSelfPreviewMode { enabled ->
