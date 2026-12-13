@@ -24,4 +24,4 @@ const FIREBASE_CONFIG = {
  * public par conception chez Google ; tant qu'il est vide, le bouton
  * d'import reste affiché mais explique qu'il n'est pas encore réglé.
  */
-const GOOGLE_PHOTOS_CLIENT_ID = "";
+const GOOGLE_PHOTOS_CLIENT_ID = "319467825373-hrrq4ogsb5l21h189s5565hgks35s5nk.apps.googleusercontent.com";
