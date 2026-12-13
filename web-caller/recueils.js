@@ -187,20 +187,14 @@ class Recueils {
   }
 
   /**
-   * Téléverse les fichiers et crée le recueil.
-   *
-   * @param onProgression appelée à chaque fichier terminé, pour que l'écran
-   *   avance au lieu de rester figé — téléverser quinze photos d'appareil
-   *   depuis un téléphone prend du temps, et une interface immobile pendant
-   *   ce temps-là passe pour une panne.
-   * @returns { id, refusés } — les fichiers écartés AVANT téléversement, avec
-   *   leur raison. Ce que la tablette refusera ensuite arrivera par l'écoute.
+   * Trie les fichiers choisis entre ceux qu'on tente d'envoyer et ceux
+   * écartés tout de suite, avec leur raison — partagé entre la création d'un
+   * recueil et l'ajout à un recueil existant, les deux règles étant
+   * identiques.
    */
-  async créer({ titre, crééPar, fichiers }, onProgression = () => {}) {
-    if (!this._disponible) throw new Error("Composition des recueils indisponible");
+  _trierFichiers(fichiers) {
     const retenus = [];
     const refusés = [];
-
     for (const file of fichiers) {
       const type = typeDeFichier(file);
       if (type === "inconnu") {
@@ -220,14 +214,23 @@ class Recueils {
       }
       retenus.push({ file, type });
     }
+    return { retenus, refusés };
+  }
 
-    if (!retenus.length) {
-      const erreur = new Error("Aucun fichier utilisable dans cette sélection");
-      erreur.refusés = refusés;
-      throw erreur;
-    }
-
-    const recueilId = `r${Date.now().toString(36)}`;
+  /**
+   * Téléverse des fichiers déjà retenus pour `recueilId`, et renvoie les
+   * éléments prêts à rejoindre le document — à partir de `ordreDépart`, pour
+   * que l'ajout à un recueil existant poursuive l'ordre plutôt que de le
+   * reprendre à zéro. N'écrit pas Firestore : à l'appelant de le faire, en
+   * création comme en ajout, qui n'ont pas la même façon d'écrire le
+   * document (set initial vs arrayUnion).
+   *
+   * @param onProgression appelée à chaque fichier terminé, pour que l'écran
+   *   avance au lieu de rester figé — téléverser quinze photos d'appareil
+   *   depuis un téléphone prend du temps, et une interface immobile pendant
+   *   ce temps-là passe pour une panne.
+   */
+  async _téléverserÉléments(recueilId, retenus, ordreDépart, onProgression) {
     const elements = [];
 
     // Le total en octets, connu d'avance : c'est lui qui permet d'afficher une
@@ -272,9 +275,31 @@ class Recueils {
         type,
         nature: "fichier",
         source: await ref.getDownloadURL(),
-        ordre: i,
+        ordre: ordreDépart + i,
       });
     }
+
+    return elements;
+  }
+
+  /**
+   * Téléverse les fichiers et crée le recueil.
+   *
+   * @returns { id, refusés } — les fichiers écartés AVANT téléversement, avec
+   *   leur raison. Ce que la tablette refusera ensuite arrivera par l'écoute.
+   */
+  async créer({ titre, crééPar, fichiers }, onProgression = () => {}) {
+    if (!this._disponible) throw new Error("Composition des recueils indisponible");
+    const { retenus, refusés } = this._trierFichiers(fichiers);
+
+    if (!retenus.length) {
+      const erreur = new Error("Aucun fichier utilisable dans cette sélection");
+      erreur.refusés = refusés;
+      throw erreur;
+    }
+
+    const recueilId = `r${Date.now().toString(36)}`;
+    const elements = await this._téléverserÉléments(recueilId, retenus, 0, onProgression);
 
     // Le document n'est écrit QU'APRÈS que tous les fichiers soient en place.
     // Écrit au fur et à mesure, il aurait fait démarrer l'installation sur la
@@ -288,6 +313,67 @@ class Recueils {
     });
 
     return { id: recueilId, refusés };
+  }
+
+  /**
+   * Ajoute des fichiers à un recueil déjà créé.
+   *
+   * C'est la partie qui manquait : avant, un recueil se composait en un
+   * seul geste ou se retirait en entier, jamais complété après coup.
+   *
+   * @returns { refusés } — même convention que créer().
+   */
+  async ajouter(recueilId, fichiers, onProgression = () => {}) {
+    if (!this._disponible) throw new Error("Composition des recueils indisponible");
+    const { retenus, refusés } = this._trierFichiers(fichiers);
+
+    if (!retenus.length) {
+      const erreur = new Error("Aucun fichier utilisable dans cette sélection");
+      erreur.refusés = refusés;
+      throw erreur;
+    }
+
+    const doc = await this._collection().doc(recueilId).get();
+    const existants = (doc.data() || {}).elements || [];
+    const ordreDépart = existants.reduce((max, e) => Math.max(max, e.ordre ?? -1), -1) + 1;
+
+    const nouveaux = await this._téléverserÉléments(recueilId, retenus, ordreDépart, onProgression);
+
+    await this._collection().doc(recueilId).update({
+      elements: firebase.firestore.FieldValue.arrayUnion(...nouveaux),
+    });
+
+    return { refusés };
+  }
+
+  /**
+   * Retire une seule photo d'un recueil, sans toucher aux autres.
+   *
+   * Lecture puis réécriture du tableau entier plutôt qu'un arrayRemove :
+   * l'appelant (écouter()) n'a jamais la copie exacte de l'objet stocké —
+   * elle y a injecté `etat`/`cause`, qui ne font pas partie du document —
+   * et arrayRemove exige une égalité stricte avec l'objet d'origine.
+   */
+  async retirerÉlément(recueilId, elementId) {
+    if (!this._disponible) return;
+    const ref = this._collection().doc(recueilId);
+    const doc = await ref.get();
+    const existants = (doc.data() || {}).elements || [];
+    const restants = existants.filter((e) => e.id !== elementId);
+    await ref.update({ elements: restants });
+    try {
+      await this._storage.ref(`recueils/${this._deviceDocId}/${recueilId}/${elementId}`).delete();
+    } catch (e) {
+      // Même raisonnement que dans supprimer() : un fichier orphelin ne
+      // coûte que quelques kilo-octets.
+      console.warn("[Recueils] Fichier non effacé :", e);
+    }
+  }
+
+  /** Change seulement le titre, sans toucher au contenu. */
+  async renommer(recueilId, titre) {
+    if (!this._disponible) return;
+    await this._collection().doc(recueilId).update({ titre: titre || "Sans titre" });
   }
 
   /**

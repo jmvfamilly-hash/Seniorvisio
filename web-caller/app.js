@@ -3061,6 +3061,19 @@ bloc("module des recueils", () => {
   recueils = new Recueils(firebase.app(), CONFIG.deviceDocId);
 });
 
+/** Une vignette : la photo elle-même (déjà en ligne sur Storage, pas besoin
+ * de la retéléverser pour l'aperçu), ou une icône pour une vidéo — et dans
+ * les deux cas, le × qui la retire du recueil. */
+function vignetteÉlément(recueilId, e) {
+  const contenu = e.type === "vidéo"
+    ? `<div class="recueil-vignette-video">🎬</div>`
+    : `<img src="${échapper(e.source)}" alt="" loading="lazy">`;
+  return `<div class="recueil-vignette">
+    ${contenu}
+    <button class="recueil-retirer-élément" data-recueil="${échapper(recueilId)}" data-element="${échapper(e.id)}" title="Retirer cette photo" aria-label="Retirer cette photo">×</button>
+  </div>`;
+}
+
 /**
  * Montre où en est chaque recueil, du point de vue de LA TABLETTE.
  *
@@ -3068,6 +3081,10 @@ bloc("module des recueils", () => {
  * photos ne passeront pas et pourquoi — au lieu de le découvrir devant Jean.
  * L'état vient de la tablette, qui les a réellement décodées ; il n'est pas
  * déduit du type de fichier, ce qui serait une supposition.
+ *
+ * Vignettes, renommage et ajout après coup : la composition initiale restait
+ * le seul geste possible une fois le recueil créé — on ne pouvait plus le
+ * completer, seulement le retirer en entier et recommencer.
  */
 function renderRecueils(liste) {
   if (!els.recueilListe) return;
@@ -3081,17 +3098,31 @@ function renderRecueils(liste) {
       const prêts = r.elements.filter((e) => e.etat === "prêt").length;
       const détail = refusés.length
         ? `<ul class="recueil-refus">${refusés
-            .map((e) => `<li>${e.cause || "refusée par la tablette"}</li>`)
+            .map((e) => `<li>${échapper(e.cause || "refusée par la tablette")}</li>`)
             .join("")}</ul>`
         : "";
-      return `<div class="recueil">
-        <strong>${r.titre}</strong>
-        <span class="hint">${prêts}/${r.elements.length} prêtes · ${r.etatGlobal}</span>
+      return `<div class="recueil" data-recueil="${échapper(r.id)}">
+        <div class="recueil-entete">
+          <strong class="recueil-titre-texte">${échapper(r.titre)}</strong>
+          <button class="recueil-renommer" data-recueil="${échapper(r.id)}" title="Renommer" aria-label="Renommer">✏️</button>
+        </div>
+        <span class="hint">${prêts}/${r.elements.length} prêtes · ${échapper(r.etatGlobal)}</span>
         ${détail}
-        <button class="secondary recueil-supprimer" data-recueil="${r.id}">🗑️ Retirer</button>
+        <div class="recueil-vignettes">
+          ${r.elements.map((e) => vignetteÉlément(r.id, e)).join("")}
+          <label class="recueil-vignette-ajouter" title="Ajouter des photos" aria-label="Ajouter des photos">
+            +
+            <input type="file" accept="image/*" multiple class="recueil-ajouter-input" data-recueil="${échapper(r.id)}">
+          </label>
+        </div>
+        <div class="recueil-actions">
+          <button class="secondary recueil-ajouter-bouton" data-recueil="${échapper(r.id)}">+ Ajouter des photos</button>
+          <button class="secondary recueil-supprimer" data-recueil="${échapper(r.id)}">🗑️ Supprimer le recueil</button>
+        </div>
       </div>`;
     })
     .join("");
+
   els.recueilListe.querySelectorAll(".recueil-supprimer").forEach((bouton) => {
     bouton.addEventListener("click", async () => {
       bouton.disabled = true;
@@ -3103,6 +3134,112 @@ function renderRecueils(liste) {
       }
     });
   });
+
+  els.recueilListe.querySelectorAll(".recueil-retirer-élément").forEach((bouton) => {
+    bouton.addEventListener("click", async () => {
+      bouton.disabled = true;
+      try {
+        await recueils.retirerÉlément(bouton.dataset.recueil, bouton.dataset.element);
+      } catch (e) {
+        els.recueilStatut.textContent = `Photo non retirée : ${e.message}`;
+        bouton.disabled = false;
+      }
+    });
+  });
+
+  els.recueilListe.querySelectorAll(".recueil-renommer").forEach((bouton) => {
+    bouton.addEventListener("click", () => démarrerRenommage(bouton));
+  });
+
+  els.recueilListe.querySelectorAll(".recueil-ajouter-bouton").forEach((bouton) => {
+    bouton.addEventListener("click", () => {
+      const input = els.recueilListe.querySelector(
+        `.recueil-ajouter-input[data-recueil="${CSS.escape(bouton.dataset.recueil)}"]`
+      );
+      if (input) input.click();
+    });
+  });
+
+  els.recueilListe.querySelectorAll(".recueil-ajouter-input").forEach((input) => {
+    input.addEventListener("change", () => ajouterAuRecueil(input));
+  });
+}
+
+/**
+ * Remplace le titre affiché par un champ éditable, validé par Entrée ou en
+ * quittant le champ — Échap annule sans rien envoyer. Pas de `prompt()` :
+ * une boîte système sortirait le proche du contexte de la carte qu'il est en
+ * train de modifier.
+ */
+function démarrerRenommage(bouton) {
+  const carte = bouton.closest(".recueil");
+  const titreActuel = carte.querySelector(".recueil-titre-texte");
+  if (!carte || !titreActuel || carte.querySelector(".recueil-renommer-input")) return;
+  const recueilId = bouton.dataset.recueil;
+  const valeurDépart = titreActuel.textContent;
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "recueil-renommer-input";
+  input.value = valeurDépart;
+  titreActuel.replaceWith(input);
+  bouton.disabled = true;
+  input.focus();
+  input.select();
+
+  let réglé = false;
+  const valider = async () => {
+    if (réglé) return;
+    réglé = true;
+    const nouveauTitre = input.value.trim();
+    if (nouveauTitre && nouveauTitre !== valeurDépart) {
+      try {
+        await recueils.renommer(recueilId, nouveauTitre);
+      } catch (e) {
+        els.recueilStatut.textContent = `Renommage impossible : ${e.message}`;
+      }
+    }
+    // Le prochain instantané Firestore redessinera la carte de toute façon ;
+    // ce repli couvre le cas où rien n'a changé et où il n'y en aura pas.
+    input.replaceWith(titreActuel);
+    bouton.disabled = false;
+  };
+  input.addEventListener("blur", valider);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") input.blur();
+    if (e.key === "Escape") {
+      réglé = true;
+      input.replaceWith(titreActuel);
+      bouton.disabled = false;
+    }
+  });
+}
+
+/** Ajoute les fichiers choisis dans la vignette « + » au recueil correspondant. */
+async function ajouterAuRecueil(input) {
+  const recueilId = input.dataset.recueil;
+  const fichiers = Array.from(input.files || []);
+  input.value = "";
+  if (!fichiers.length || !recueils) return;
+
+  effacerRecueilEnÉchec();
+  els.recueilStatut.textContent = `Préparation de ${fichiers.length} fichier(s)…`;
+  const suivi = suiviProgression();
+  try {
+    const { refusés } = await recueils.ajouter(recueilId, fichiers, suivi);
+    els.recueilStatut.textContent =
+      `Envoyées. La tablette les installe et vérifie qu'elle sait les afficher.` +
+      (refusés.length
+        ? ` ${refusés.length} écartée(s) ici : ${refusés.map((r) => `${r.nom} (${r.raison})`).join(", ")}.`
+        : "");
+  } catch (e) {
+    const détail = (e.refusés || []).map((r) => `${r.nom} (${r.raison})`).join(", ");
+    const texte = détail ? `Aucune photo envoyée. ${détail}` : `Envoi impossible. ${e.message}`;
+    els.recueilStatut.textContent = texte;
+    afficherRecueilEnÉchec(texte);
+  } finally {
+    suivi.arrêter();
+  }
 }
 
 /**
@@ -3129,6 +3266,32 @@ function renderRecueils(liste) {
  * « 0 % » sans savoir s'il faut attendre ou recommencer.
  */
 const DÉLAI_CONSTAT_DARRÊT_MS = 8000;
+
+/**
+ * Fabrique un `onProgression` pour `recueils.créer`/`recueils.ajouter` :
+ * affiche l'avancement dans `els.recueilStatut`, et le même constat d'arrêt
+ * que ci-dessus. Partagé entre la création et l'ajout à un recueil existant,
+ * qui se téléversent exactement de la même façon.
+ */
+function suiviProgression() {
+  let minuterieDArrêt = null;
+  const onProgression = ({ index, total, octets, octetsTotal }) => {
+    const pourcent = octetsTotal ? Math.min(100, Math.round((octets / octetsTotal) * 100)) : 0;
+    els.recueilStatut.textContent = `Envoi ${index}/${total} — ${pourcent} %`;
+    // Un chiffre figé se lit comme une panne, et un chiffre figé À ZÉRO
+    // se lit comme rien du tout. Tant que les octets montent, on repousse
+    // le constat d'arrêt ; dès qu'ils cessent, il s'affiche de lui-même.
+    clearTimeout(minuterieDArrêt);
+    minuterieDArrêt = setTimeout(() => {
+      els.recueilStatut.textContent =
+        `Envoi ${index}/${total} — ${pourcent} % · rien ne progresse depuis ` +
+        `quelques secondes. Vérifiez votre connexion ; l'envoi s'arrêtera ` +
+        `de lui-même s'il n'aboutit pas.`;
+    }, DÉLAI_CONSTAT_DARRÊT_MS);
+  };
+  onProgression.arrêter = () => clearTimeout(minuterieDArrêt);
+  return onProgression;
+}
 
 function afficherRecueilEnÉchec(texte) {
   let bandeau = document.getElementById("recueilWarning");
@@ -3187,7 +3350,6 @@ on("recueilEnvoyer", "click", async () => {
   }
   els.recueilEnvoyer.disabled = true;
   effacerRecueilEnÉchec();
-  let minuterieDArrêt = null;
   // AVANT le premier octet, et c'est tout l'objet du correctif : la version
   // d'avant n'écrivait ici qu'une fois la première photo terminée. Entre le
   // clic et cet instant — plusieurs secondes sur un téléphone, l'éternité si
@@ -3195,6 +3357,7 @@ on("recueilEnvoyer", "click", async () => {
   // restait vide. « Aucun retour, ni bon ni mauvais » : c'était exactement ça.
   els.recueilStatut.textContent = `Préparation de ${fichiers.length} fichier(s)…`;
   const identité = loadIdentity() || {};
+  const suivi = suiviProgression();
   try {
     const { refusés } = await recueils.créer(
       {
@@ -3202,22 +3365,7 @@ on("recueilEnvoyer", "click", async () => {
         crééPar: identité.name || "un proche",
         fichiers,
       },
-      ({ index, total, octets, octetsTotal }) => {
-        const pourcent = octetsTotal
-          ? Math.min(100, Math.round((octets / octetsTotal) * 100))
-          : 0;
-        els.recueilStatut.textContent = `Envoi ${index}/${total} — ${pourcent} %`;
-        // Un chiffre figé se lit comme une panne, et un chiffre figé À ZÉRO
-        // se lit comme rien du tout. Tant que les octets montent, on repousse
-        // le constat d'arrêt ; dès qu'ils cessent, il s'affiche de lui-même.
-        clearTimeout(minuterieDArrêt);
-        minuterieDArrêt = setTimeout(() => {
-          els.recueilStatut.textContent =
-            `Envoi ${index}/${total} — ${pourcent} % · rien ne progresse depuis ` +
-            `quelques secondes. Vérifiez votre connexion ; l'envoi s'arrêtera ` +
-            `de lui-même s'il n'aboutit pas.`;
-        }, DÉLAI_CONSTAT_DARRÊT_MS);
-      }
+      suivi
     );
     // « Envoyées » et non « prêtes » : la tablette ne les a pas encore
     // vérifiées. Annoncer « prêtes » ici serait promettre à la place de
@@ -3239,7 +3387,7 @@ on("recueilEnvoyer", "click", async () => {
     // champ au moment où l'envoi échoue.
     afficherRecueilEnÉchec(texte);
   } finally {
-    clearTimeout(minuterieDArrêt);
+    suivi.arrêter();
     els.recueilEnvoyer.disabled = false;
   }
 });
