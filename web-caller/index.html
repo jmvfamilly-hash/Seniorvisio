@@ -204,7 +204,6 @@
       <section id="paneVideo" class="pane">
         <div id="jeanScreen" class="jean-screen">
           <video id="remoteVideo" autoplay playsinline></video>
-          <img id="jeanSlideshow" class="jean-slideshow hidden" alt="Photo affichée chez Jean">
 
           <!-- ═══ NAVIGATION WEB PILOTÉE À DISTANCE ═══
 
@@ -271,24 +270,10 @@
              coupures aux mêmes endroits. Sans ça la réplique serait fidèle du
              contenu mais fausse de la forme, et le proche ne saurait toujours
              pas ce que Jean a réellement sous les yeux. -->
-        <!-- Commandes du diaporama, ici parce que c'est ici qu'on regarde :
-             la réplique au-dessus montre la photo que Jean a réellement sous
-             les yeux, et on passe à la suivante en la voyant. Masquées tant
-             qu'aucune photo n'est chargée (voir renderSlideshowState). -->
-        <div class="slideshow-nav hidden" id="slideshowNav">
-          <button id="slideshowPrevButton" class="secondary">◀ Précédente</button>
-          <span class="slideshow-counter" id="slideshowCounter"></span>
-          <button id="slideshowNextButton" class="secondary">Suivante ▶</button>
-        </div>
-        <button id="slideshowStopButton" class="secondary hidden">⏹️ Arrêter le diaporama (revenir à la vidéo)</button>
-
         <!-- ═══ PRÉSENTER UN RECUEIL ═══
 
-             Distinct du diaporama juste au-dessus, et pas par accident. Le
-             diaporama envoie une photo qu'on a sous la main, tout de suite,
-             par le réseau. Un recueil a été préparé à l'avance et vit DÉJÀ sur
-             la tablette : le défilement est instantané, et il le reste sur un
-             réseau médiocre.
+             Préparé à l'avance et vit DÉJÀ sur la tablette : le défilement
+             est instantané, et il le reste sur un réseau médiocre.
 
              Ici plutôt que dans les réglages, pour la même raison que le
              bouton de caméra : on décide de montrer des photos en pleine
@@ -405,7 +390,6 @@
                pas celle qui filme : c'est ce que le geste produit. -->
           <button id="switchCameraButton" class="secondary">🔄 Caméra arrière</button>
           <button id="openSettingsButton" class="secondary">⚙️ Réglages</button>
-          <button id="openSlideshowButton" class="secondary">🖼️ Photos</button>
           <!-- Sur l'écran d'appel et non dans les réglages, comme les autres
                actions de cette barre : naviguer avec Jean se décide en pleine
                conversation, pas en traversant un panneau. Voir
@@ -465,36 +449,6 @@
              descend pour régler, et on se retrouve loin du seul chemin de
              sortie. À la fin, il tombe sous le pouce à l'endroit exact où
              l'on finit de lire. -->
-        <button class="secondary pane-back" data-back-to-video>◀ Revenir à la vidéo</button>
-      </section>
-
-      <!-- ================= FENÊTRE PHOTOS =================
-           Diaporama commenté : le proche fait défiler ses photos, Jean les
-           voit en grand sans rien manipuler, et lit ses commentaires dans la
-           zone prévue pour ça. -->
-      <section id="paneSlideshow" class="pane hidden">
-        <h2 class="pane-title">🖼️ Regarder des photos avec Jean</h2>
-
-        <label class="slideshow-pick">
-          Choisir des photos
-          <input type="file" id="slideshowInput" accept="image/*" multiple>
-        </label>
-
-        <!-- Faire défiler les photos et arrêter le diaporama sont passés dans
-             la fenêtre vidéo : on change de photo en regardant la réaction de
-             Jean, pas en tournant le dos à son image. Il ne reste ici que ce
-             qui se fait une fois — choisir les photos, décider de les garder.
-             L'aperçu a disparu avec eux : la réplique de l'écran de Jean, dans
-             la fenêtre vidéo, montre déjà exactement la photo qu'il a sous les
-             yeux, en plus grand et au bon moment. -->
-        <label class="slideshow-remember">
-          <input type="checkbox" id="slideshowRememberToggle">
-          💾 Garder ces photos sur cet appareil pour la prochaine fois
-        </label>
-
-        <p class="slideshow-status" id="slideshowStatus"></p>
-
-        <!-- Voir la fenêtre des réglages : même raison, même place. -->
         <button class="secondary pane-back" data-back-to-video>◀ Revenir à la vidéo</button>
       </section>
 

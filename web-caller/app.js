@@ -535,10 +535,8 @@ const els = {
   hangupButton: el("hangupButton"),
   paneVideo: el("paneVideo"),
   paneSettings: el("paneSettings"),
-  paneSlideshow: el("paneSlideshow"),
   switchCameraButton: el("switchCameraButton"),
   openSettingsButton: el("openSettingsButton"),
-  openSlideshowButton: el("openSlideshowButton"),
   rememberSettingsButton: el("rememberSettingsButton"),
   callStats: el("callStats"),
   volumeSlider: el("volumeSlider"),
@@ -546,17 +544,9 @@ const els = {
   captionToggle: el("captionToggle"),
   captionStatus: el("captionStatus"),
   tabletMicMuteToggle: el("tabletMicMuteToggle"),
-  slideshowInput: el("slideshowInput"),
-  slideshowNav: el("slideshowNav"),
-  slideshowPrevButton: el("slideshowPrevButton"),
-  slideshowNextButton: el("slideshowNextButton"),
-  slideshowCounter: el("slideshowCounter"),
-  slideshowStopButton: el("slideshowStopButton"),
-  slideshowRememberToggle: el("slideshowRememberToggle"),
   sameRoomToggle: el("sameRoomToggle"),
   sameRoomStatus: el("sameRoomStatus"),
   sameRoomReminder: el("sameRoomReminder"),
-  slideshowStatus: el("slideshowStatus"),
   selfPreviewToggle: el("selfPreviewToggle"),
   bureauDistantToggle: el("bureauDistantToggle"),
   openNavigationWebButton: el("openNavigationWebButton"),
@@ -649,7 +639,6 @@ const els = {
   captionOverflowIndicator: el("captionOverflowIndicator"),
   // Réplique de l'écran de Jean (voir applyScreenLayout / applyScreenState).
   jeanScreen: el("jeanScreen"),
-  jeanSlideshow: el("jeanSlideshow"),
   jeanRoomText: el("jeanRoomText"),
   jeanCallText: el("jeanCallText"),
   jeanRoomBox: el("jeanRoomBox"),
@@ -659,17 +648,17 @@ const els = {
 let statsInterval = null;
 
 /**
- * Trois fenêtres pendant l'appel, une seule visible à la fois : la vidéo (ce
- * que Jean voit), les réglages, et les photos. La vidéo est celle qui
- * s'ouvre à la connexion — pendant la conversation elle-même, ni les
- * réglages ni le choix des photos n'ont à occuper l'écran.
+ * Deux fenêtres pendant l'appel, une seule visible à la fois : la vidéo (ce
+ * que Jean voit) et les réglages. La vidéo est celle qui s'ouvre à la
+ * connexion — pendant la conversation elle-même, les réglages n'ont pas à
+ * occuper l'écran.
  *
- * Trois vues plein écran plutôt que trois fenêtres de navigateur : le proche
+ * Deux vues plein écran plutôt que deux fenêtres de navigateur : le proche
  * appelle depuis son téléphone, où une seconde fenêtre est au mieux un
  * onglet qu'on ne retrouve pas, au pire un popup bloqué — et surtout, quitter
  * la fenêtre qui porte la vidéo mettrait l'appel WebRTC en arrière-plan.
  */
-const PANES = ["paneVideo", "paneSettings", "paneSlideshow"];
+const PANES = ["paneVideo", "paneSettings"];
 
 function showPane(name) {
   PANES.forEach((pane) => els[pane].classList.toggle("hidden", pane !== name));
@@ -791,7 +780,6 @@ on("switchCameraButton", "click", async () => {
 });
 
 on("openSettingsButton", "click", () => showPane("paneSettings"));
-on("openSlideshowButton", "click", () => showPane("paneSlideshow"));
 document.querySelectorAll("[data-back-to-video]").forEach((button) => {
   button.addEventListener("click", () => showPane("paneVideo"));
 });
@@ -1036,7 +1024,6 @@ async function lancerAppel({ sousTitres = false } = {}) {
   // La réplique de l'écran de Jean repart vide : les textes du dernier appel
   // ne doivent pas réapparaître le temps que la tablette publie les siens.
   applyScreenState({ roomText: null, callText: null, lagSeconds: 0 });
-  els.jeanSlideshow.classList.add("hidden");
   showState("calling");
   // Identité renseignée sur l'écran d'attente, sinon repli sur l'ancien
   // comportement : nom générique et capture webcam prise à l'ouverture.
@@ -2896,246 +2883,6 @@ on("saveIdentityButton", "click", () => {
   els.identityStatus.textContent = "✅ Enregistré. Réouverture de la page pour que l'appel fonctionne…";
   sessionStorage.setItem(IDENTITY_JUST_SAVED_KEY, "1");
   setTimeout(() => location.reload(), 1200);
-});
-
-// --- Diaporama commenté ---------------------------------------------------
-// Le proche choisit des photos dans son téléphone et les fait défiler ; Jean
-// les voit en grand sans rien manipuler, avec les commentaires du proche en
-// sous-titres (voir WebRtcCallEngine.listenForSlideshowPhoto côté Android).
-//
-// Photos redimensionnées plus grand que la photo d'identité (elles sont
-// regardées en plein écran sur une dalle de dix pouces, pas en vignette), mais
-// assez compressées pour tenir largement dans un document Firestore, qui n'en
-// transporte de toute façon qu'une à la fois.
-const SLIDESHOW_STORAGE_KEY = "seniorvisio_slideshow_photos";
-const SLIDESHOW_PHOTO_MAX_SIDE = 1280;
-const SLIDESHOW_PHOTO_QUALITY = 0.72;
-// Le stockage local d'un navigateur est limité (quelques mégaoctets) : au-delà,
-// l'enregistrement échoue d'un coup. Mieux vaut une limite claire et annoncée
-// qu'un échec incompréhensible au moment de mémoriser.
-const SLIDESHOW_MAX_PHOTOS = 15;
-
-/**
- * Budget d'une photo une fois encodée, en octets.
- *
- * ═══ POURQUOI LA GALERIE NE S'AFFICHAIT PAS CHEZ JEAN ═══
- *
- * Un document Firestore ne peut pas dépasser un mébioctet, et la photo du
- * diaporama voyage DANS le document d'appel — à côté des deux SDP, de la
- * photo d'identité de l'appelant et des textes affichés à l'écran de Jean.
- * Une photo de 1280 px encodée en base64 pèse couramment 400 à 700 Ko : avec
- * tout le reste, le document passait par-dessus la limite, et Firestore
- * refusait l'écriture.
- *
- * Le refus tombait dans un `.catch(() => {})`, et `pushCurrentSlide`
- * affichait la photo localement sans attendre le résultat de l'envoi. D'où
- * le symptôme exact rapporté : la photo est là du côté du proche, et Jean ne
- * voit rien.
- *
- * 500 Ko laisse de la place pour tout le reste du document sans réduire les
- * photos au point que la mémoire d'une réunion de famille devienne illisible
- * sur un écran de tablette.
- */
-const SLIDESHOW_PHOTO_MAX_BYTES = 500_000;
-
-/** Paliers essayés dans l'ordre jusqu'à tenir dans le budget ci-dessus. */
-const SLIDESHOW_FALLBACKS = [
-  { côté: SLIDESHOW_PHOTO_MAX_SIDE, qualité: SLIDESHOW_PHOTO_QUALITY },
-  { côté: 1024, qualité: 0.68 },
-  { côté: 800, qualité: 0.62 },
-  { côté: 640, qualité: 0.55 },
-];
-
-/**
- * Encode une photo en restant sous le budget, en réduisant par paliers.
- *
- * Réduire vaut mieux qu'échouer : une photo un peu moins fine reste une
- * photo que Jean regarde, alors qu'une photo refusée n'est rien du tout. Et
- * le dernier palier est renvoyé même s'il dépasse encore — l'envoi dira
- * alors franchement qu'il n'est pas passé, au lieu de faire disparaître la
- * photo en silence comme avant.
- */
-/**
- * Dit POURQUOI aucune photo n'est passée, au lieu de le taire.
- *
- * ═══ « AUCUNE DE CES PHOTOS N'A PU ÊTRE LUE » NE SUFFIT PAS ═══
- *
- * Ce message a été affiché en usage réel, et il ne permettait rien : ni de
- * savoir quel fichier, ni de quel format, ni si le décodage avait échoué ou
- * si le fichier était vide. Le détail partait dans la console du téléphone,
- * c'est-à-dire nulle part.
- *
- * C'est le même défaut de silence que les dix consignes avalées — dans du
- * code que je venais d'écrire, et après l'avoir corrigé partout ailleurs.
- *
- * Deux causes expliquent presque tous les cas où TOUTES les photos échouent,
- * et elles se reconnaissent au type et à la taille du fichier :
- *
- *   - le format HEIC/HEIF, celui des photos « haute efficacité » des
- *     téléphones récents. Chrome sur Android ne sait pas le décoder ; iOS, lui,
- *     convertit en JPEG tout seul à la sélection. D'où un échec TOTAL et non
- *     partiel, qui dépend du téléphone et pas des photos ;
- *   - un fichier de taille nulle, ce que renvoient les galeries qui gardent
- *     les photos dans le nuage sans les avoir téléchargées.
- */
-function expliquerLeRefus(refusées, total) {
-  if (!refusées.length) return "Aucune photo lisible dans cette sélection.";
-
-  const type = (r) => (r.type || "type inconnu").toLowerCase();
-  const heic = refusées.filter((r) => /hei[cf]/.test(type(r)) || /\.hei[cf]$/i.test(r.nom));
-  const vides = refusées.filter((r) => r.taille === 0);
-  const première = refusées[0];
-
-  let message = `Aucune des ${total} photo(s) n'a pu être lue. ` +
-    `Exemple : « ${première.nom} » (${type(première)}, ` +
-    `${Math.round((première.taille || 0) / 1024)} Ko).`;
-
-  if (heic.length === refusées.length) {
-    message +=
-      " Ce sont des photos au format HEIC, que ce navigateur ne sait pas ouvrir. " +
-      "Dans les réglages photo du téléphone, choisissez le format « Compatible » " +
-      "ou « JPEG » plutôt que « Haute efficacité », ou envoyez une capture d'écran.";
-  } else if (vides.length === refusées.length) {
-    message +=
-      " Ces fichiers sont vides : ce sont probablement des photos encore dans le " +
-      "nuage. Ouvrez-les une fois dans la galerie pour les télécharger, puis " +
-      "réessayez.";
-  }
-  return message;
-}
-
-async function encoderSousLaLimite(file) {
-  let dernière = null;
-  for (const palier of SLIDESHOW_FALLBACKS) {
-    dernière = await resizeToBase64(file, palier.côté, palier.qualité);
-    if (dernière.length <= SLIDESHOW_PHOTO_MAX_BYTES) {
-      return { base64: dernière, réduite: palier !== SLIDESHOW_FALLBACKS[0] };
-    }
-  }
-  return { base64: dernière, réduite: true };
-}
-
-let slideshowPhotos = [];
-let slideshowIndex = 0;
-
-function renderSlideshowState() {
-  const hasPhotos = slideshowPhotos.length > 0;
-  els.slideshowNav.classList.toggle("hidden", !hasPhotos);
-  els.slideshowStopButton.classList.toggle("hidden", !hasPhotos);
-  if (!hasPhotos) return;
-
-  els.slideshowCounter.textContent = `${slideshowIndex + 1} / ${slideshowPhotos.length}`;
-  els.slideshowPrevButton.disabled = slideshowIndex === 0;
-  els.slideshowNextButton.disabled = slideshowIndex === slideshowPhotos.length - 1;
-}
-
-/**
- * Envoie la photo courante chez Jean (rien si aucun appel n'est en cours), et
- * la pose dans la réplique de son écran : c'est bien ce qu'il a sous les yeux
- * à la place de la vidéo tant que le diaporama tourne.
- */
-async function pushCurrentSlide() {
-  if (!slideshowPhotos.length) return;
-  const photo = slideshowPhotos[slideshowIndex];
-  // La réplique locale n'est posée qu'APRÈS confirmation de l'envoi. Elle
-  // prétend montrer ce que Jean a sous les yeux : l'afficher sans attendre
-  // en faisait un mensonge, et c'est ce mensonge qui a fait chercher la
-  // panne du diaporama du mauvais côté.
-  const passée = await engine.setSlideshowPhoto(photo);
-  els.jeanSlideshow.classList.toggle("hidden", !passée);
-  if (passée) els.jeanSlideshow.src = `data:image/jpeg;base64,${photo}`;
-}
-
-function showSlide(index) {
-  slideshowIndex = Math.max(0, Math.min(index, slideshowPhotos.length - 1));
-  renderSlideshowState();
-  pushCurrentSlide();
-}
-
-(function restoreSlideshow() {
-  try {
-    const raw = localStorage.getItem(SLIDESHOW_STORAGE_KEY);
-    if (!raw) return;
-    slideshowPhotos = JSON.parse(raw);
-    els.slideshowRememberToggle.checked = true;
-    renderSlideshowState();
-    els.slideshowStatus.textContent =
-      `${slideshowPhotos.length} photo(s) gardée(s) de la dernière fois.`;
-  } catch (e) {
-    slideshowPhotos = [];
-  }
-})();
-
-on("slideshowInput", "change", async () => {
-  const files = Array.from(els.slideshowInput.files || []);
-  if (!files.length) return;
-  els.slideshowStatus.textContent = `Préparation de ${files.length} photo(s)…`;
-
-  const prepared = [];
-  const refusées = [];
-  let réduites = 0;
-  for (const file of files) {
-    try {
-      const ajustée = await encoderSousLaLimite(file);
-      if (ajustée.réduite) réduites++;
-      prepared.push(ajustée.base64);
-    } catch (e) {
-      // Une photo illisible (format exotique, fichier corrompu) ne doit pas
-      // faire échouer toute la sélection — mais elle doit DIRE pourquoi.
-      refusées.push({ nom: file.name, type: file.type, taille: file.size, cause: e });
-      console.warn("[Diaporama] Photo ignorée :", file.name, file.type, file.size, e);
-    }
-  }
-
-  if (!prepared.length) {
-    els.slideshowStatus.textContent = expliquerLeRefus(refusées, files.length);
-    return;
-  }
-
-  const tooMany = prepared.length > SLIDESHOW_MAX_PHOTOS;
-  slideshowPhotos = prepared.slice(0, SLIDESHOW_MAX_PHOTOS);
-  slideshowIndex = 0;
-  renderSlideshowState();
-  pushCurrentSlide();
-  const allégées = réduites > 0 ? ` ${réduites} allégée(s) pour passer chez Jean.` : "";
-  els.slideshowStatus.textContent = (tooMany
-    ? `${SLIDESHOW_MAX_PHOTOS} premières photos retenues (limite de cet appareil).`
-    : `${slideshowPhotos.length} photo(s) prête(s).`) + allégées;
-
-  if (els.slideshowRememberToggle.checked) saveSlideshow();
-});
-
-on("slideshowPrevButton", "click", () => showSlide(slideshowIndex - 1));
-on("slideshowNextButton", "click", () => showSlide(slideshowIndex + 1));
-
-// Termine le diaporama : la vidéo du proche réapparaît chez Jean, la sélection
-// de photos reste en place pour pouvoir relancer sans tout re-choisir.
-on("slideshowStopButton", "click", () => {
-  engine.setSlideshowPhoto(null);
-  els.jeanSlideshow.classList.add("hidden");
-  els.slideshowStatus.textContent = "Diaporama arrêté, Jean revoit la vidéo.";
-});
-
-function saveSlideshow() {
-  try {
-    localStorage.setItem(SLIDESHOW_STORAGE_KEY, JSON.stringify(slideshowPhotos));
-    els.slideshowStatus.textContent = `${slideshowPhotos.length} photo(s) gardée(s) sur cet appareil.`;
-  } catch (e) {
-    // Quota dépassé : le dire franchement plutôt que de laisser croire que
-    // c'est enregistré.
-    els.slideshowRememberToggle.checked = false;
-    els.slideshowStatus.textContent =
-      "Trop de photos pour la mémoire de ce navigateur : elles marchent pour cet appel, mais ne seront pas gardées.";
-  }
-}
-
-on("slideshowRememberToggle", "change", () => {
-  if (els.slideshowRememberToggle.checked) {
-    saveSlideshow();
-  } else {
-    localStorage.removeItem(SLIDESHOW_STORAGE_KEY);
-    els.slideshowStatus.textContent = "Photos non gardées après cet appel.";
-  }
 });
 
 // Mode "même pièce" : le proche est à côté de Jean et lui parle de vive voix.
