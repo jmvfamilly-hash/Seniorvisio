@@ -601,6 +601,7 @@ const els = {
   recueilFermer: el("recueilFermer"),
   recueilTitre: el("recueilTitre"),
   recueilFichiers: el("recueilFichiers"),
+  recueilDepuisGooglePhotos: el("recueilDepuisGooglePhotos"),
   recueilEnvoyer: el("recueilEnvoyer"),
   recueilStatut: el("recueilStatut"),
   recueilListe: el("recueilListe"),
@@ -3059,6 +3060,40 @@ engine.onError((message) => {
 let recueils = null;
 bloc("module des recueils", () => {
   recueils = new Recueils(firebase.app(), CONFIG.deviceDocId);
+});
+
+let googlePhotosPicker = null;
+bloc("module Google Photos", () => {
+  googlePhotosPicker = new GooglePhotosPicker(GOOGLE_PHOTOS_CLIENT_ID);
+});
+
+/**
+ * Récupère des photos depuis le compte Google Photos du proche et les ajoute
+ * à la sélection en attente de #recueilFichiers, sans effacer ce qui y était
+ * déjà — comme si elles avaient été choisies au même moment dans l'explorateur
+ * de fichiers. Rien d'autre ne change : « Installer sur la tablette » envoie
+ * la sélection entière, quelle que soit son origine.
+ */
+on("recueilDepuisGooglePhotos", "click", async () => {
+  if (!googlePhotosPicker) return;
+  els.recueilDepuisGooglePhotos.disabled = true;
+  effacerRecueilEnÉchec();
+  try {
+    const nouveaux = await googlePhotosPicker.choisir((texte) => {
+      els.recueilStatut.textContent = texte;
+    });
+    const transfert = new DataTransfer();
+    Array.from(els.recueilFichiers.files || []).forEach((f) => transfert.items.add(f));
+    nouveaux.forEach((f) => transfert.items.add(f));
+    els.recueilFichiers.files = transfert.files;
+    els.recueilStatut.textContent =
+      `${nouveaux.length} photo(s) ajoutée(s) depuis Google Photos. ` +
+      `Cliquez sur « Installer sur la tablette » pour les envoyer.`;
+  } catch (e) {
+    els.recueilStatut.textContent = `Import Google Photos impossible : ${e.message}`;
+  } finally {
+    els.recueilDepuisGooglePhotos.disabled = false;
+  }
 });
 
 /** Une vignette : la photo elle-même (déjà en ligne sur Storage, pas besoin

@@ -13,3 +13,15 @@ const FIREBASE_CONFIG = {
   messagingSenderId: "319467825373",
   appId: "1:319467825373:web:16fb3faba0d9c8dde7d334",
 };
+
+/**
+ * Identifiant client OAuth pour l'import depuis Google Photos (voir
+ * google-photos.js). À remplir une fois, après création dans la Google
+ * Cloud Console d'un client OAuth « application Web » avec, comme origine
+ * JavaScript autorisée, l'adresse de ce site (ex. https://seniorvisio-test.web.app
+ * en validation, puis l'adresse de production). Comme FIREBASE_CONFIG
+ * ci-dessus, ce n'est pas une valeur secrète : c'est un identifiant client
+ * public par conception chez Google ; tant qu'il est vide, le bouton
+ * d'import reste affiché mais explique qu'il n'est pas encore réglé.
+ */
+const GOOGLE_PHOTOS_CLIENT_ID = "";

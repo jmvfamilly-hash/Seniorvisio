@@ -981,6 +981,17 @@ body.video-mode .pwa-version {
 
 .recueil-supprimer { font-size: 13px; padding: 8px 14px; }
 
+.recueil-sources {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.recueil-sources input[type="file"] { flex: 1; min-width: 0; }
+
+#recueilDepuisGooglePhotos { margin-top: 0; font-size: 13px; padding: 8px 12px; white-space: nowrap; }
+
 /* Porte d'entrée du PWA (voir app.js, « porte d'entrée »).
 
    Couvre TOUT, y compris les bandeaux : une page à moitié visible derrière un

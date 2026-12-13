@@ -111,7 +111,10 @@
         <input type="text" id="recueilTitre" maxlength="40" placeholder="Noël chez Marie">
 
         <label for="recueilFichiers">Photos</label>
-        <input type="file" id="recueilFichiers" accept="image/*" multiple>
+        <div class="recueil-sources">
+          <input type="file" id="recueilFichiers" accept="image/*" multiple>
+          <button type="button" id="recueilDepuisGooglePhotos" class="secondary">🖼️ Depuis Google Photos</button>
+        </div>
 
         <button id="recueilEnvoyer" class="secondary">📤 Installer sur la tablette</button>
         <p class="hint" id="recueilStatut"></p>
@@ -902,12 +905,15 @@
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-storage-compat.js"></script>
+  <!-- Pour l'import depuis Google Photos (voir google-photos.js). -->
+  <script src="https://accounts.google.com/gsi/client"></script>
   <script src="firebase-config.js"></script>
   <script src="version.js"></script>
   <script src="environment.js"></script>
   <script src="call-engine.js"></script>
   <script src="webrtc-engine.js"></script>
   <script src="recueils.js"></script>
+  <script src="google-photos.js"></script>
   <script src="vignettes.js"></script>
   <script src="app.js"></script>
 </body>
