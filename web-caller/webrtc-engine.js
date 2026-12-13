@@ -881,6 +881,23 @@ class RealCallEngine extends CallEngine {
   }
 
   /**
+   * Le cadrage voulu sur la photo du recueil actuellement montrée : zoom
+   * absolu, centre normalisé (0..1 dans la photo), loupe flottante
+   * active ou non. Voir docs/architecture-zoom-pan-recueil.md.
+   *
+   * Comme montrerRecueil, trois nombres et un booléen — aucun octet
+   * d'image, la photo étant déjà sur la tablette.
+   */
+  async envoyerCadrage({ zoom, panX, panY, loupe }) {
+    return this._envoyerConsigne("cadrer un recueil", {
+      recueilZoom: zoom,
+      recueilPanX: panX,
+      recueilPanY: panY,
+      recueilLoupe: !!loupe,
+    });
+  }
+
+  /**
    * Demande que la transcription écoute la pièce de Jean plutôt que la voix de
    * l'appelant (voir WebRtcCallEngine.setMicToRoom côté Android) — pour suivre
    * par écrit ce que dit quelqu'un présent auprès de lui.

@@ -1088,6 +1088,103 @@ body.verrouille { overflow: hidden; }
   opacity: 0.4;
 }
 
+/* ═══ CADRAGE À DISTANCE (zoom/pan/loupe/fit) ═══
+   Voir docs/architecture-zoom-pan-recueil.md. */
+.recueil-cadrage {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* La vignette : toute la photo, en petit, pour qu'on voie où on pointe. Le
+   rectangle en pointillés montre le cadrage actuellement envoyé — sans lui,
+   rien ne distinguerait « pas encore zoomé » de « zoomé pile sur ce qu'on
+   regarde déjà ». */
+.recueil-vignette-pan {
+  position: relative;
+  width: 100%;
+  max-width: 220px;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.recueil-vignette-pan img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.recueil-viewport {
+  position: absolute;
+  border: 2px dashed #f1c40f;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.recueil-cadrage-boutons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.recueil-cadrage-boutons button {
+  margin-top: 0;
+  font-size: 14px;
+  padding: 8px 14px;
+}
+
+.recueil-cadrage-boutons button.actif {
+  background: #2e86ab;
+  color: #fff;
+}
+
+.recueil-points {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.recueil-points button {
+  margin-top: 0;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 14px;
+}
+
+.recueil-filmstrip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.recueil-filmstrip button {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  margin: 0;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  background-size: cover;
+  background-position: center;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.recueil-filmstrip button.actif {
+  outline: 3px solid #f1c40f;
+  outline-offset: -3px;
+}
+
 /* ═══ PAGE SIMPLIFIÉE POUR LES PROCHES (?mode=proches) ═══
 
    Deux boutons retirés, et rien d'autre : la vue visio garde le volume, les

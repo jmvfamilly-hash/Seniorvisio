@@ -599,6 +599,17 @@ const els = {
   recueilSuiv: el("recueilSuiv"),
   recueilCompteur: el("recueilCompteur"),
   recueilFermer: el("recueilFermer"),
+  recueilCadrage: el("recueilCadrage"),
+  recueilVignettePan: el("recueilVignettePan"),
+  recueilVignettePanImg: el("recueilVignettePanImg"),
+  recueilViewport: el("recueilViewport"),
+  recueilZoomMoins: el("recueilZoomMoins"),
+  recueilZoomPlus: el("recueilZoomPlus"),
+  recueilAjuster: el("recueilAjuster"),
+  recueilLoupe: el("recueilLoupe"),
+  recueilPoints: el("recueilPoints"),
+  recueilAjouterPoint: el("recueilAjouterPoint"),
+  recueilFilmstrip: el("recueilFilmstrip"),
   recueilTitre: el("recueilTitre"),
   recueilFichiers: el("recueilFichiers"),
   recueilDepuisGooglePhotos: el("recueilDepuisGooglePhotos"),
@@ -3631,6 +3642,7 @@ function renderRecueilNav() {
   // comprendre pourquoi.
   if (els.recueilPrec) els.recueilPrec.disabled = recueilRang <= 0;
   if (els.recueilSuiv) els.recueilSuiv.disabled = recueilRang >= courant.prêtes - 1;
+  renderCadrage();
 }
 
 // ═══ CE QUE JEAN A SOUS LES YEUX, ET NON CE QU'ON LUI A DEMANDÉ ═══
@@ -3676,6 +3688,12 @@ async function présenterRecueil(id, rang) {
     rangAffiché = -1;
     totalAffiché = 0;
   }
+  // Changer de photo repart d'un cadrage ajusté, des deux côtés : la
+  // tablette fait le même choix de son côté (voir IncomingCallActivity.
+  // afficherRecueil) dès que le rang change, quelle qu'en soit la cause — pas
+  // la peine de lui renvoyer une consigne, juste de garder cet écran-ci
+  // d'accord avec ce qu'elle affiche déjà.
+  if (id !== recueilOuvertId || rang !== recueilRang) reinitialiserCadrage();
   recueilOuvertId = id;
   recueilRang = rang;
   renderRecueilNav();
@@ -3686,9 +3704,196 @@ async function fermerRecueilPrésenté() {
   recueilRang = 0;
   rangAffiché = -1;
   totalAffiché = 0;
+  reinitialiserCadrage();
   renderRecueilNav();
   await engine.montrerRecueil(null, 0);
 }
+
+// ═══ CADRAGE À DISTANCE : ZOOM, PAN, LOUPE, AJUSTER, POINTS, FILMSTRIP ═══
+//
+// Voir docs/architecture-zoom-pan-recueil.md. Rien ici n'agit sur l'aperçu
+// de CET écran — il n'y en a pas, les photos sont déjà sur la tablette — ces
+// trois nombres et ce booléen ne font que décrire le cadrage voulu, répliqué
+// chez Jean en pleine qualité par VisionneusePhotos (Telephoto).
+
+const CADRAGE_ZOOM_MIN = 1;
+const CADRAGE_ZOOM_MAX = 4;
+const CADRAGE_ZOOM_PAS = 0.5;
+// Pendant le glissement sur la vignette, pas plus de 10 écritures par
+// seconde — même raison que publishScreenState (voir listenForFieldChange,
+// Android) : une par pixel glissé remplirait le journal pour rien.
+const CADRAGE_THROTTLE_MS = 100;
+
+let cadrageZoom = CADRAGE_ZOOM_MIN;
+let cadragePanX = 0.5;
+let cadragePanY = 0.5;
+let cadrageLoupe = false;
+// Capturés pendant CET appel seulement (voir docs/architecture-zoom-pan-
+// recueil.md, §4) : aucune écriture Firestore dédiée, perdus à la fin.
+let pointsParticuliers = [];
+
+function reinitialiserCadrage() {
+  cadrageZoom = CADRAGE_ZOOM_MIN;
+  cadragePanX = 0.5;
+  cadragePanY = 0.5;
+  cadrageLoupe = false;
+  pointsParticuliers = [];
+  renderCadrage();
+}
+
+function envoyerCadrageMaintenant() {
+  engine.envoyerCadrage({
+    zoom: cadrageZoom,
+    panX: cadragePanX,
+    panY: cadragePanY,
+    loupe: cadrageLoupe,
+  });
+}
+
+let _cadrageMinuterie = null;
+let _cadrageEnAttente = false;
+function envoyerCadrageThrottlé() {
+  if (_cadrageMinuterie) {
+    _cadrageEnAttente = true;
+    return;
+  }
+  envoyerCadrageMaintenant();
+  _cadrageMinuterie = setTimeout(() => {
+    _cadrageMinuterie = null;
+    if (_cadrageEnAttente) {
+      _cadrageEnAttente = false;
+      envoyerCadrageThrottlé();
+    }
+  }, CADRAGE_THROTTLE_MS);
+}
+
+function appliquerZoom(nouveau) {
+  cadrageZoom = Math.min(Math.max(nouveau, CADRAGE_ZOOM_MIN), CADRAGE_ZOOM_MAX);
+  renderCadrage();
+  envoyerCadrageMaintenant();
+}
+
+function ajouterPointParticulier() {
+  pointsParticuliers.push({
+    nom: `Point ${pointsParticuliers.length + 1}`,
+    zoom: cadrageZoom,
+    panX: cadragePanX,
+    panY: cadragePanY,
+  });
+  renderPointsParticuliers();
+}
+
+function allerAuPoint(point) {
+  cadrageZoom = point.zoom;
+  cadragePanX = point.panX;
+  cadragePanY = point.panY;
+  renderCadrage();
+  envoyerCadrageMaintenant();
+}
+
+function renderPointsParticuliers() {
+  if (!els.recueilPoints || !els.recueilAjouterPoint) return;
+  els.recueilPoints.querySelectorAll(".recueil-point").forEach((n) => n.remove());
+  pointsParticuliers.forEach((point) => {
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.className = "secondary recueil-point";
+    bouton.textContent = point.nom;
+    bouton.addEventListener("click", () => allerAuPoint(point));
+    els.recueilPoints.insertBefore(bouton, els.recueilAjouterPoint);
+  });
+}
+
+/** La rangée numérotée pour sauter directement à une photo du recueil. */
+function renderFilmstrip() {
+  if (!els.recueilFilmstrip) return;
+  const courant = recueilCourant();
+  if (!courant || !courant.prêts.length) {
+    els.recueilFilmstrip.innerHTML = "";
+    return;
+  }
+  els.recueilFilmstrip.innerHTML = courant.prêts
+    .map((e, i) => {
+      const style = `background-image:url('${échapper(e.source).replace(/'/g, "%27")}')`;
+      return `<button type="button" class="secondary${i === recueilRang ? " actif" : ""}" data-rang="${i}" style="${style}">${i + 1}</button>`;
+    })
+    .join("");
+}
+
+if (els.recueilFilmstrip) {
+  els.recueilFilmstrip.addEventListener("click", (évt) => {
+    const bouton = évt.target.closest("button[data-rang]");
+    if (bouton) présenterRecueil(recueilOuvertId, Number(bouton.dataset.rang));
+  });
+}
+
+/** Le rectangle en pointillés sur la vignette : ce que la tablette montre. */
+function renderCadrage() {
+  if (els.recueilVignettePanImg) {
+    const courant = recueilCourant();
+    const élément = courant && courant.prêts[recueilRang];
+    els.recueilVignettePanImg.src = élément ? élément.source : "";
+  }
+  if (els.recueilViewport) {
+    const fraction = Math.min(1, 1 / cadrageZoom);
+    const gauche = Math.min(Math.max(cadragePanX - fraction / 2, 0), 1 - fraction);
+    const haut = Math.min(Math.max(cadragePanY - fraction / 2, 0), 1 - fraction);
+    els.recueilViewport.style.left = `${gauche * 100}%`;
+    els.recueilViewport.style.top = `${haut * 100}%`;
+    els.recueilViewport.style.width = `${fraction * 100}%`;
+    els.recueilViewport.style.height = `${fraction * 100}%`;
+  }
+  if (els.recueilLoupe) els.recueilLoupe.classList.toggle("actif", cadrageLoupe);
+  renderPointsParticuliers();
+  renderFilmstrip();
+}
+
+on("recueilZoomMoins", "click", () => appliquerZoom(cadrageZoom - CADRAGE_ZOOM_PAS));
+on("recueilZoomPlus", "click", () => appliquerZoom(cadrageZoom + CADRAGE_ZOOM_PAS));
+on("recueilAjuster", "click", () => {
+  cadrageZoom = CADRAGE_ZOOM_MIN;
+  cadragePanX = 0.5;
+  cadragePanY = 0.5;
+  renderCadrage();
+  envoyerCadrageMaintenant();
+});
+on("recueilLoupe", "click", () => {
+  cadrageLoupe = !cadrageLoupe;
+  renderCadrage();
+  envoyerCadrageMaintenant();
+});
+on("recueilAjouterPoint", "click", () => ajouterPointParticulier());
+
+/**
+ * Glisser le doigt (ou la souris) sur la vignette pose directement le centre
+ * du cadrage — pas de bouton fléché à répéter pour atteindre un coin.
+ * setPointerCapture : le relâchement hors de la vignette (doigt qui dérape)
+ * continue d'être suivi plutôt que de couper le geste en plein milieu.
+ */
+(function brancherVignettePan() {
+  const zone = els.recueilVignettePan;
+  if (!zone) return;
+  let actif = false;
+  const déplacer = (évt) => {
+    const rect = zone.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    cadragePanX = Math.min(Math.max((évt.clientX - rect.left) / rect.width, 0), 1);
+    cadragePanY = Math.min(Math.max((évt.clientY - rect.top) / rect.height, 0), 1);
+    renderCadrage();
+    envoyerCadrageThrottlé();
+  };
+  zone.addEventListener("pointerdown", (évt) => {
+    actif = true;
+    zone.setPointerCapture(évt.pointerId);
+    déplacer(évt);
+  });
+  zone.addEventListener("pointermove", (évt) => {
+    if (actif) déplacer(évt);
+  });
+  const relâcher = () => { actif = false; };
+  zone.addEventListener("pointerup", relâcher);
+  zone.addEventListener("pointercancel", relâcher);
+})();
 
 on("recueilOuvrir", "click", () => {
   const id = els.recueilChoix && els.recueilChoix.value;

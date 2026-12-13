@@ -295,6 +295,28 @@
           <span class="slideshow-counter" id="recueilCompteur"></span>
           <button id="recueilSuiv" class="secondary">Suivante ▶</button>
           <button id="recueilFermer" class="secondary">⏹️ Refermer</button>
+
+          <!-- Cadrage à distance de la photo en cours : zoom, pan (via la
+               vignette ci-dessous), loupe, ajuster. Tout est répliqué chez
+               Jean en pleine qualité (voir VisionneusePhotos côté Android) —
+               rien de tout ça n'agit sur l'aperçu local. Voir
+               docs/architecture-zoom-pan-recueil.md. -->
+          <div class="recueil-cadrage" id="recueilCadrage">
+            <div class="recueil-vignette-pan" id="recueilVignettePan">
+              <img id="recueilVignettePanImg" alt="">
+              <div class="recueil-viewport" id="recueilViewport"></div>
+            </div>
+            <div class="recueil-cadrage-boutons">
+              <button id="recueilZoomMoins" class="secondary" title="Moins de zoom" aria-label="Moins de zoom">−</button>
+              <button id="recueilAjuster" class="secondary">🖼️ Ajuster</button>
+              <button id="recueilZoomPlus" class="secondary" title="Plus de zoom" aria-label="Plus de zoom">+</button>
+              <button id="recueilLoupe" class="secondary">🔍 Loupe</button>
+            </div>
+            <div class="recueil-points" id="recueilPoints">
+              <button id="recueilAjouterPoint" class="secondary">+ point</button>
+            </div>
+            <div class="recueil-filmstrip" id="recueilFilmstrip"></div>
+          </div>
         </div>
 
         <div class="jean-captions">
