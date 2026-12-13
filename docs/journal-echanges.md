@@ -671,7 +671,26 @@ l'utilisateur :
 - PWA (`validation`, commit `b420d18`) : déploiement `seniorvisio-test`, run
   `49122805459`, succès — `https://seniorvisio-test.web.app`
 
-**Reste à faire** : B (gestion de librairie PWA), C (import Google Photos),
-D (retour + zoom/pan répliqué sur la photo en cours). Point technique à
-vérifier en premier pour D : si l'API de Telephoto (`VisionneusePhotos`)
-permet un zoom/pan piloté par programme, pas seulement par geste.
+**Étape B faite** : gestion de librairie côté PWA. `recueils.js` gagne
+`ajouter()` (téléverse dans un recueil déjà créé, poursuit l'ordre existant
+au lieu de le reprendre à zéro), `retirerÉlément()` (retire une seule photo,
+relit puis réécrit le tableau plutôt qu'un `arrayRemove` — l'objet local
+porte `etat`/`cause` injectés par l'écoute, jamais identiques à l'original
+stocké) et `renommer()`. Extrait `_trierFichiers`/`_téléverserÉléments` de
+`créer()` pour les partager avec `ajouter()`, plutôt que dupliquer la
+validation et la boucle de téléversement. Panneau PWA : vignettes par
+recueil (la photo elle-même, déjà en ligne sur Storage — pas de nouvel
+aperçu à générer), × par photo, crayon pour renommer en place (champ
+éditable, pas de `prompt()` natif), « + » pour ajouter à un recueil
+existant. `échapper()` (déjà utilisé ailleurs dans le PWA) appliqué au
+titre et aux causes de refus affichés, qui ne l'étaient pas avant.
+
+**Vérifié par CI** : PWA (`validation`, commit `a53c8b7`) — déploiement
+`seniorvisio-test`, run `49124878362`, succès —
+`https://seniorvisio-test.web.app`. Rien côté Android pour cette étape (PWA
+seul).
+
+**Reste à faire** : C (import Google Photos), D (retour + zoom/pan répliqué
+sur la photo en cours). Point technique à vérifier en premier pour D : si
+l'API de Telephoto (`VisionneusePhotos`) permet un zoom/pan piloté par
+programme, pas seulement par geste.
