@@ -690,7 +690,38 @@ titre et aux causes de refus affichés, qui ne l'étaient pas avant.
 `https://seniorvisio-test.web.app`. Rien côté Android pour cette étape (PWA
 seul).
 
-**Reste à faire** : C (import Google Photos), D (retour + zoom/pan répliqué
-sur la photo en cours). Point technique à vérifier en premier pour D : si
-l'API de Telephoto (`VisionneusePhotos`) permet un zoom/pan piloté par
-programme, pas seulement par geste.
+**Étape C faite** : import depuis Google Photos dans le panneau de création
+de recueil. Nouveau module `google-photos.js` : autorisation via Google
+Identity Services (scope `photospicker.mediaitems.readonly`, un seul jeton
+par page), session de l'API Picker
+(`POST photospicker.googleapis.com/v1/sessions`), ouverture de `pickerUri`
+dans un nouvel onglet, sondage jusqu'à `mediaItemsSet`, puis téléchargement
+de chaque photo (`baseUrl=d`, octets d'origine) et habillage en `File` —
+exactement ce que `recueils.créer()` attend d'un fichier choisi sur le
+téléphone. Bouton « 🖼️ Depuis Google Photos » à côté du sélecteur de
+fichiers (comme dans la maquette confirmée) : les photos récupérées
+rejoignent la sélection en attente de `#recueilFichiers` via un
+`DataTransfer`, sans effacer ce qui y était déjà — le reste du circuit
+(création du recueil, téléversement, suivi de progression) est inchangé.
+
+Nécessite un réglage ponctuel dans la Google Cloud Console, que seul
+l'utilisateur peut faire : créer/choisir un projet, activer l'API « Google
+Photos Picker », configurer l'écran de consentement OAuth, créer un
+identifiant client OAuth « Application Web » avec
+`https://seniorvisio-test.web.app` (puis l'adresse de production) comme
+origine JavaScript autorisée. L'identifiant se colle dans
+`firebase-config.js`, nouvelle constante `GOOGLE_PHOTOS_CLIENT_ID` — vide
+par défaut, avec le même commentaire « à remplir soi-même » que
+`FIREBASE_CONFIG`. Tant qu'elle est vide, le bouton reste affiché mais
+répond clairement que ce n'est pas encore réglé.
+
+**Vérifié par CI** : PWA (`validation`, commit `4c61508`) — déploiement
+`seniorvisio-test`, run `49128946887`, succès —
+`https://seniorvisio-test.web.app`. Rien côté Android pour cette étape (PWA
+seul) ; le fonctionnement réel du bouton reste à confirmer une fois
+l'identifiant Google Cloud posé par l'utilisateur.
+
+**Reste à faire** : D (retour + zoom/pan répliqué sur la photo en cours).
+Point technique à vérifier en premier : si l'API de Telephoto
+(`VisionneusePhotos`) permet un zoom/pan piloté par programme, pas
+seulement par geste.
