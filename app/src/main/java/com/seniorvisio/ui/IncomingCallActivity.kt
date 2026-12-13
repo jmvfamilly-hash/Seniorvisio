@@ -871,6 +871,7 @@ class IncomingCallActivity : AppCompatActivity() {
 
             état.fichiers.isEmpty() -> {
                 photosRecueil.value = emptyList()
+                cadrageRecueil.value = null
                 hoteRecueil?.visibility = View.GONE
                 // INVISIBLE et non GONE pour la vidéo, ici comme ailleurs dans
                 // cet écran : une surface de rendu retirée de la mise en page
@@ -883,7 +884,12 @@ class IncomingCallActivity : AppCompatActivity() {
 
             else -> {
                 photosRecueil.value = état.fichiers
-                rangRecueil.value = (état.position - 1).coerceAtLeast(0)
+                val nouveauRang = (état.position - 1).coerceAtLeast(0)
+                // Changer de photo repart d'un cadrage ajusté : un gros plan
+                // laissé sur la précédente n'a aucune raison de s'appliquer à
+                // la suivante, que le proche n'a pas encore commentée.
+                if (nouveauRang != rangRecueil.value) cadrageRecueil.value = null
+                rangRecueil.value = nouveauRang
                 hoteRecueil?.visibility = View.VISIBLE
                 renderer?.visibility = View.INVISIBLE
                 zones.setBackground(HomeZonesController.Background.SLIDESHOW)
@@ -979,10 +985,12 @@ class IncomingCallActivity : AppCompatActivity() {
         hoteRecueil?.setContent {
             val fichiers by photosRecueil
             val rang by rangRecueil
+            val cadrage by cadrageRecueil
             VisionneusePhotos(
                 photos = fichiers,
                 rang = rang,
                 surRang = { voulu -> allerAuRecueil(voulu) },
+                cadrage = cadrage,
             )
         }
     }
@@ -1542,6 +1550,19 @@ class IncomingCallActivity : AppCompatActivity() {
                     if (id.isNullOrEmpty()) lecteur.fermer() else lecteur.ouvrir(id, commande.index)
                 }
             }
+            // Zoom/pan sur la photo montrée — écrit dans cadrageRecueil, lu
+            // par brancherNavigationRecueil. Voir docs/architecture-zoom-
+            // pan-recueil.md.
+            callEngine.listenForCadrageCommande { commande ->
+                runOnUiThread {
+                    cadrageRecueil.value = Cadrage(
+                        zoom = commande.zoom,
+                        panX = commande.panX,
+                        panY = commande.panY,
+                        loupe = commande.loupe,
+                    )
+                }
+            }
         }
         // La vidéo cède la place au texte, et la reprend quand il s'efface. La
         // photo d'un recueil suit la même bande, au même instant : les deux
@@ -1817,6 +1838,14 @@ class IncomingCallActivity : AppCompatActivity() {
     /** Ce que la visionneuse de cet écran a sous les yeux (voir afficherRecueil). */
     private val photosRecueil = mutableStateOf<List<java.io.File>>(emptyList())
     private val rangRecueil = mutableStateOf(0)
+
+    /**
+     * Le cadrage demandé par le proche sur la photo courante (consigne lue
+     * via listenForCadrageCommande, voir docs/architecture-zoom-pan-
+     * recueil.md). Null tant qu'aucune consigne n'est arrivée — la photo
+     * reste alors ajustée à l'écran, au geste de Jean près.
+     */
+    private val cadrageRecueil = mutableStateOf<Cadrage?>(null)
 
     /** Les photos de l'accueil, en mode « Sous-titres » (voir brancherPhotosAmbiantes). */
     private val photosAmbiantes = mutableStateOf<List<java.io.File>>(emptyList())

@@ -309,6 +309,39 @@ class CallSignalingClient {
             onCommande,
         )
 
+    /**
+     * Le cadrage voulu par le proche sur la photo actuellement montrée :
+     * zoom absolu, centre normalisé (0..1 dans la photo), et loupe flottante
+     * active ou non. Voir docs/architecture-zoom-pan-recueil.md.
+     *
+     * Aucun octet d'image ici non plus — même raison que [CommandeRecueil] :
+     * trois nombres et un booléen, pesant rien, plutôt qu'une capture
+     * d'écran à chaque geste.
+     */
+    data class CommandeCadrage(
+        val zoom: Float,
+        val panX: Float,
+        val panY: Float,
+        val loupe: Boolean,
+    )
+
+    fun listenForCadrageCommande(
+        callId: String,
+        onCommande: (CommandeCadrage) -> Unit,
+    ): ListenerRegistration =
+        listenForFieldChange(
+            callId,
+            { snapshot ->
+                CommandeCadrage(
+                    zoom = (snapshot.getDouble(FIELD_RECUEIL_ZOOM) ?: 1.0).toFloat(),
+                    panX = (snapshot.getDouble(FIELD_RECUEIL_PAN_X) ?: 0.5).toFloat(),
+                    panY = (snapshot.getDouble(FIELD_RECUEIL_PAN_Y) ?: 0.5).toFloat(),
+                    loupe = snapshot.getBoolean(FIELD_RECUEIL_LOUPE) ?: false,
+                )
+            },
+            onCommande,
+        )
+
     /** Niveau de volume choisi à distance par l'appelant (voir web-caller/webrtc-engine.js). */
     fun listenForRemoteVolume(callId: String, onVolume: (Double) -> Unit): ListenerRegistration =
         listenForFieldChange(callId, { it.getDouble(FIELD_REMOTE_VOLUME) }, onVolume)
@@ -667,6 +700,10 @@ class CallSignalingClient {
         private const val FIELD_SCREEN_IS_DARK = "screenIsDark"
         private const val FIELD_RECUEIL_ID = "recueilId"
         private const val FIELD_RECUEIL_INDEX = "recueilIndex"
+        private const val FIELD_RECUEIL_ZOOM = "recueilZoom"
+        private const val FIELD_RECUEIL_PAN_X = "recueilPanX"
+        private const val FIELD_RECUEIL_PAN_Y = "recueilPanY"
+        private const val FIELD_RECUEIL_LOUPE = "recueilLoupe"
         private const val FIELD_SCREEN_INFO_MOMENT = "screenInfoMoment"
         private const val FIELD_SCREEN_INFO_WEATHER = "screenInfoWeather"
         private const val FIELD_SCREEN_INFO_DATE = "screenInfoDate"

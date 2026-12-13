@@ -1,23 +1,96 @@
 package com.seniorvisio.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.seniorvisio.core.ChargeurImages
 import kotlinx.coroutines.delay
+import me.saket.telephoto.zoomable.ZoomableState
 import me.saket.telephoto.zoomable.coil.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
 import me.saket.telephoto.zoomable.rememberZoomableState
 import java.io.File
+
+/**
+ * Un cadrage demandé depuis l'extérieur — le proche, pendant un appel — plutôt
+ * que par le geste de Jean. Voir docs/architecture-zoom-pan-recueil.md.
+ *
+ * @param zoom facteur absolu (1 = photo ajustée à l'écran).
+ * @param panX centre voulu, normalisé 0..1 dans la largeur de la photo.
+ * @param panY centre voulu, normalisé 0..1 dans la hauteur de la photo.
+ * @param loupe si vraie, une loupe flottante montre en plus un détail
+ *   fortement agrandi autour du même centre, PENDANT que la vue d'ensemble
+ *   reste au zoom ci-dessus — jamais à sa place.
+ */
+data class Cadrage(val zoom: Float, val panX: Float, val panY: Float, val loupe: Boolean = false)
+
+/**
+ * Zoome et recentre un [ZoomableState] sur un point normalisé de la photo.
+ *
+ * zoomTo seul ne centre pas sur le point voulu : son « centroid » est pensé
+ * pour ancrer un point sous le doigt pendant un pincement, pas pour poser un
+ * cadrage absolu. On zoome d'abord, puis on mesure où le point visé se
+ * trouve réellement à l'écran ([ZoomableState.transformedContentBounds],
+ * déjà dans le repère du composable) pour corriger par un panBy en pixels —
+ * lui sans ambiguïté, documenté comme tel par Telephoto.
+ *
+ * Partagée entre la vue d'ensemble et la loupe (voir plus bas) : c'est
+ * exactement le même calcul, appliqué à un [ZoomableState] différent — la
+ * loupe n'est pas un mécanisme à part, juste ce même état, posé plus petit
+ * et à un facteur fixe.
+ */
+private suspend fun appliquerCadrage(
+    zoomableState: ZoomableState,
+    zoom: Float,
+    panX: Float,
+    panY: Float,
+    tailleVue: Size,
+) {
+    if (tailleVue == Size.Zero) return
+    zoomableState.zoomTo(zoom.coerceAtLeast(1f))
+    val bornes = zoomableState.transformedContentBounds
+    if (bornes.width <= 0f || bornes.height <= 0f) return
+    val pointActuel = Offset(
+        bornes.left + panX * bornes.width,
+        bornes.top + panY * bornes.height,
+    )
+    val centre = Offset(tailleVue.width / 2f, tailleVue.height / 2f)
+    zoomableState.panBy(centre - pointActuel)
+}
+
+/**
+ * Le facteur fixe de la loupe flottante — pas piloté par [Cadrage.zoom], qui
+ * reste celui de la vue d'ensemble. Une valeur qui montre un vrai détail
+ * (visage, inscription) sans grossir au point de ne plus rien reconnaître.
+ */
+private const val LOUPE_FACTEUR = 3f
+
+/** Taille à l'écran de la loupe flottante. */
+private val LOUPE_TAILLE = 150.dp
 
 /**
  * LA visionneuse de photos. Une seule, pour les deux écrans.
@@ -79,6 +152,9 @@ fun VisionneusePhotos(
     rang: Int,
     surRang: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    // null : aucune consigne distante, le geste de Jean reste seul maître
+    // (c'est le cas de l'accueil, où personne ne pilote à distance).
+    cadrage: Cadrage? = null,
 ) {
     if (photos.isEmpty()) return
 
@@ -125,6 +201,7 @@ fun VisionneusePhotos(
         modifier = modifier.fillMaxSize(),
     ) { page ->
         val étatZoom = rememberZoomableImageState(rememberZoomableState())
+        var tailleVue by remember { mutableStateOf(Size.Zero) }
 
         // ═══ L'IMAGE REVIENT SEULE À SA VUE D'ENSEMBLE ═══
         //
@@ -135,33 +212,84 @@ fun VisionneusePhotos(
         //
         // L'effet se relance à chaque changement de zoom : le compte à rebours
         // repart tant qu'il manipule, et ne va au bout que lorsqu'il s'arrête.
+        //
+        // Suspendu dès qu'une consigne distante existe (cadrage != null) :
+        // c'est alors le proche qui tient le zoom pendant un appel, pas un
+        // geste accidentel de Jean qu'on cherche à défaire — le lui reprendre
+        // au bout de vingt secondes casserait sa présentation en plein appel.
         val fraction = étatZoom.zoomableState.zoomFraction
-        LaunchedEffect(fraction) {
-            if (fraction != null && fraction > SEUIL_AGRANDI) {
+        LaunchedEffect(fraction, cadrage != null) {
+            if (cadrage == null && fraction != null && fraction > SEUIL_AGRANDI) {
                 delay(RETOUR_VUE_ENSEMBLE_MS)
                 étatZoom.zoomableState.resetZoom()
             }
         }
 
-        ZoomableAsyncImage(
-            model = photos[page],
-            // Le nôtre, et non celui que Coil fabrique tout seul : son cache
-            // par défaut se dimensionne en pourcentage de la mémoire de
-            // l'appareil, ce qui autorise près de cinq cents mégaoctets de
-            // bitmaps sur cette tablette. Voir ChargeurImages.
-            imageLoader = ChargeurImages.pour(LocalContext.current),
-            // Null et non une description : cet écran n'est pas lu par un
-            // lecteur d'écran, et une description inventée à partir d'un nom
-            // de fichier serait pire que rien.
-            contentDescription = null,
-            state = étatZoom,
-            modifier = Modifier.fillMaxSize(),
-            // Jamais de recadrage : une photo de famille recadrée coupe des
-            // visages, et Jean n'a aucun moyen de le signaler. Une photo en
-            // portrait sur une dalle en paysage laissera des bandes. C'est le
-            // prix, et c'est le bon.
-            contentScale = ContentScale.Fit,
-        )
+        // ═══ LE PROCHE PILOTE, JEAN REGARDE ═══
+        LaunchedEffect(cadrage?.zoom, cadrage?.panX, cadrage?.panY, page == état.settledPage, tailleVue) {
+            val consigne = cadrage ?: return@LaunchedEffect
+            if (page != état.settledPage) return@LaunchedEffect
+            appliquerCadrage(étatZoom.zoomableState, consigne.zoom, consigne.panX, consigne.panY, tailleVue)
+        }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            ZoomableAsyncImage(
+                model = photos[page],
+                // Le nôtre, et non celui que Coil fabrique tout seul : son
+                // cache par défaut se dimensionne en pourcentage de la
+                // mémoire de l'appareil, ce qui autorise près de cinq cents
+                // mégaoctets de bitmaps sur cette tablette. Voir ChargeurImages.
+                imageLoader = ChargeurImages.pour(LocalContext.current),
+                // Null et non une description : cet écran n'est pas lu par
+                // un lecteur d'écran, et une description inventée à partir
+                // d'un nom de fichier serait pire que rien.
+                contentDescription = null,
+                state = étatZoom,
+                modifier = Modifier.fillMaxSize()
+                    .onSizeChanged { tailleVue = Size(it.width.toFloat(), it.height.toFloat()) },
+                // Jamais de recadrage : une photo de famille recadrée coupe
+                // des visages, et Jean n'a aucun moyen de le signaler. Une
+                // photo en portrait sur une dalle en paysage laissera des
+                // bandes. C'est le prix, et c'est le bon.
+                contentScale = ContentScale.Fit,
+            )
+
+            // ═══ LA LOUPE : MÊME MÉCANISME, PLUS PETIT, FACTEUR FIXE ═══
+            //
+            // Une seconde ZoomableAsyncImage de la MÊME photo, cadrée par le
+            // même calcul (appliquerCadrage) mais à LOUPE_FACTEUR plutôt
+            // qu'au zoom de la vue d'ensemble — les deux coexistent, l'une ne
+            // remplace jamais l'autre (voir docs/architecture-zoom-pan-
+            // recueil.md, §4.1). zoomTo prend un facteur absolu, pas une
+            // fraction de la taille du conteneur : poser cette vue plus
+            // petite ne change donc pas ce qu'elle montre, juste à quelle
+            // taille elle le montre.
+            if (cadrage?.loupe == true && page == état.settledPage) {
+                var tailleLoupe by remember { mutableStateOf(Size.Zero) }
+                val étatLoupe = rememberZoomableImageState(rememberZoomableState())
+                LaunchedEffect(cadrage.panX, cadrage.panY, tailleLoupe) {
+                    appliquerCadrage(étatLoupe.zoomableState, LOUPE_FACTEUR, cadrage.panX, cadrage.panY, tailleLoupe)
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(16.dp)
+                        .size(LOUPE_TAILLE)
+                        .clip(CircleShape)
+                        .border(2.dp, Color.White, CircleShape),
+                ) {
+                    ZoomableAsyncImage(
+                        model = photos[page],
+                        imageLoader = ChargeurImages.pour(LocalContext.current),
+                        contentDescription = null,
+                        state = étatLoupe,
+                        modifier = Modifier.fillMaxSize()
+                            .onSizeChanged { tailleLoupe = Size(it.width.toFloat(), it.height.toFloat()) },
+                        contentScale = ContentScale.Fit,
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -60,6 +60,7 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
     private var micMuteListener: ListenerRegistration? = null
     private var sameRoomListener: ListenerRegistration? = null
     private var recueilListener: ListenerRegistration? = null
+    private var cadrageListener: ListenerRegistration? = null
 
     /**
      * ═══ CES CHAMPS SONT LUS ET ÉCRITS PAR DEUX THREADS DIFFÉRENTS ═══
@@ -732,6 +733,15 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
     fun listenForRecueilCommande(onCommande: (CallSignalingClient.CommandeRecueil) -> Unit) {
         val id = callId ?: return
         recueilListener = signaling.listenForRecueilCommande(id, onCommande)
+    }
+
+    /**
+     * Le cadrage (zoom/pan/loupe) voulu par le proche sur la photo de recueil
+     * actuellement montrée. Voir docs/architecture-zoom-pan-recueil.md.
+     */
+    fun listenForCadrageCommande(onCommande: (CallSignalingClient.CommandeCadrage) -> Unit) {
+        val id = callId ?: return
+        cadrageListener = signaling.listenForCadrageCommande(id, onCommande)
     }
 
     /**
@@ -2179,6 +2189,8 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
         modeSousTitres = false
         recueilListener?.remove()
         recueilListener = null
+        cadrageListener?.remove()
+        cadrageListener = null
         callerCandidatesListener?.remove()
         callerCandidatesListener = null
         volumeListener?.remove()
