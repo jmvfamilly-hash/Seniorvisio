@@ -3,7 +3,7 @@
      Écran d'appel. Du point de vue de Jean ce n'est pas un autre écran que
      l'accueil : ce sont les mêmes trois zones (view_home_zones.xml, voir
      HomeZonesController), posées sur un fond qui change — la vidéo du proche
-     à la place du fond uni, puis ses photos s'il lance un diaporama.
+     à la place du fond uni, puis les photos d'un recueil qu'il présente.
 
      L'ancien bandeau de sous-titres a disparu au profit de la zone 3, qui
      obéit aux mêmes règles que la zone des paroles de la pièce (voir
@@ -47,45 +47,13 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
-    <!-- Photo du diaporama commenté à distance par le proche (voir
-         WebRtcCallEngine.listenForSlideshowPhoto) : c'est lui qui fait défiler
-         les photos depuis le PWA, Jean n'a rien à manipuler.
-
-         Placée après la vidéo (qu'elle recouvre pendant le diaporama) mais
-         avant les zones de texte, qui doivent rester lisibles par-dessus —
-         c'est justement la combinaison des deux qui fait l'intérêt de la
-         fonction : la photo en grand, et ce que raconte le proche écrit
-         par-dessus.
-
-         fitCenter et non centerCrop, contrairement à la photo d'appelant :
-         une photo de famille recadrée arbitrairement couperait des visages,
-         alors qu'ici le but est de regarder l'image en entier. -->
-    <ImageView
-        android:id="@+id/imageSlideshow"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:scaleType="fitCenter"
-        android:background="#000000"
-        android:contentDescription="Photo partagée par le proche"
-        android:visibility="gone" />
-
     <!-- Élément d'un RECUEIL, que le proche fait défiler pendant l'appel (voir
          LecteurRecueil et CallSignalingClient.listenForRecueilCommande).
 
-         ═══ POURQUOI UNE VUE À PART DU DIAPORAMA CI-DESSUS ═══
-
-         Les deux montrent une photo, mais pas au même endroit : le diaporama
-         prend tout l'écran, un recueil prend LA BANDE de la vidéo du proche —
-         la même que fitVideoAboveCaptions accorde au visage — pour que la
-         transcription reste lisible dessous pendant qu'il commente.
-
-         Une seule vue partagée obligerait à sauvegarder et restaurer sa
-         géométrie à chaque bascule. Ce projet a déjà cassé deux fois la mise
-         en page de cet écran dans la même journée ; deux vues distinctes, dont
-         une seule est visible à la fois, coûtent quelques octets et retirent
-         toute une classe d'erreurs.
-
-         La hauteur est posée par le code, comme pour la vidéo.
+         Prend LA BANDE de la vidéo du proche — la même que
+         fitVideoAboveCaptions accorde au visage — pour que la transcription
+         reste lisible dessous pendant qu'il commente. La hauteur est posée
+         par le code, comme pour la vidéo.
 
          ═══ UNE ComposeView, ET TOUTE LA LARGEUR ═══
 

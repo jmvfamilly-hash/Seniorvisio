@@ -59,7 +59,6 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
     private var remoteVideoTrack: VideoTrack? = null
     private var micMuteListener: ListenerRegistration? = null
     private var sameRoomListener: ListenerRegistration? = null
-    private var slideshowListener: ListenerRegistration? = null
     private var recueilListener: ListenerRegistration? = null
 
     /**
@@ -719,20 +718,6 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
                 rampVolumeTo(volume)
             }
         }
-    }
-
-    /**
-     * Écoute les photos d'un diaporama commenté à distance par le proche : il
-     * les fait défiler depuis le PWA, Jean n'a rien à manipuler et regarde
-     * simplement, pendant que la voix du proche est retranscrite en dessous
-     * (voir listenForCaptions).
-     *
-     * Reçoit null (ou une chaîne vide) quand le diaporama se termine : l'écran
-     * doit alors revenir à la vidéo.
-     */
-    fun listenForSlideshowPhoto(onPhoto: (String?) -> Unit) {
-        val id = callId ?: return
-        slideshowListener = signaling.listenForSlideshowPhoto(id, onPhoto)
     }
 
     /**
@@ -2192,8 +2177,6 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
         sameRoomListener = null
         sameRoomMode = false
         modeSousTitres = false
-        slideshowListener?.remove()
-        slideshowListener = null
         recueilListener?.remove()
         recueilListener = null
         callerCandidatesListener?.remove()

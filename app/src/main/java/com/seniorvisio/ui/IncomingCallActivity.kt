@@ -15,7 +15,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Base64
 import android.util.Log
 import android.animation.ValueAnimator
 import android.view.Gravity
@@ -834,41 +833,6 @@ class IncomingCallActivity : AppCompatActivity() {
     }
 
     /**
-     * Affiche (ou retire) la photo que le proche commente en direct depuis le
-     * PWA. Le décodage se fait hors du thread principal : une photo de
-     * plusieurs centaines de kilo-octets décodée à chaque changement ferait
-     * saccader la vidéo et le défilement des sous-titres, très visible sur une
-     * tablette d'entrée de gamme.
-     *
-     * La vidéo du proche continue de tourner derrière : c'est volontaire, elle
-     * réapparaît instantanément à la fin du diaporama sans rien à relancer.
-     */
-    private fun showSlideshowPhoto(photoBase64: String?) {
-        val imageSlideshow = findViewById<ImageView>(R.id.imageSlideshow)
-        if (photoBase64.isNullOrEmpty()) {
-            runOnUiThread {
-                imageSlideshow.visibility = View.GONE
-                zones.setBackground(HomeZonesController.Background.VIDEO)
-            }
-            return
-        }
-        Thread {
-            val bitmap = try {
-                val bytes = Base64.decode(photoBase64, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            } catch (e: Exception) {
-                Log.e(TAG, "Photo de diaporama illisible", e)
-                null
-            } ?: return@Thread
-            runOnUiThread {
-                imageSlideshow.setImageBitmap(bitmap)
-                imageSlideshow.visibility = View.VISIBLE
-                zones.setBackground(HomeZonesController.Background.SLIDESHOW)
-            }
-        }.start()
-    }
-
-    /**
      * Montre, ou retire, l'élément de recueil que le proche présente.
      *
      * ═══ LA PHOTO PREND LA PLACE DU VISAGE, PAS CELLE DU TEXTE ═══
@@ -1390,8 +1354,7 @@ class IncomingCallActivity : AppCompatActivity() {
         // onCreate) : WebRTC le trouve libre, sans avoir à attendre une
         // libération dans la seconde.
         // Sans effet dans le cas courant, le fond étant déjà en VIDEO depuis
-        // onCreate : conservé pour le chemin où un diaporama s'est intercalé
-        // avant la connexion (voir showSlideshowPhoto).
+        // onCreate.
         //
         // Sauté en mode « Sous-titres » : le fond y est resté SOLID pour que
         // la date et la météo demeurent, et les photos de l'accueil sont
@@ -1501,7 +1464,6 @@ class IncomingCallActivity : AppCompatActivity() {
         réduireZoneCallPourAppel()
         supprimerPaddingBasZoneStack()
         setupCaptionMode()
-        callEngine.listenForSlideshowPhoto { photoBase64 -> showSlideshowPhoto(photoBase64) }
         callEngine.listenForSelfPreviewMode { enabled ->
             runOnUiThread { localRenderer.visibility = if (enabled) View.VISIBLE else View.INVISIBLE }
         }

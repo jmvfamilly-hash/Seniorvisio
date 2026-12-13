@@ -253,9 +253,7 @@ class CallSignalingClient {
      *
      * Rien de tout cela ne plantait, et c'est précisément le problème : la
      * seule victime visible était le journal, c'est-à-dire l'instrument avec
-     * lequel on cherche les pannes. Le diaporama avait déjà sa propre
-     * comparaison pour cette raison exacte (voir listenForSlideshowPhoto) ;
-     * elle devient ici la règle commune.
+     * lequel on cherche les pannes.
      *
      * La toute première notification passe toujours (rien n'a encore été vu),
      * donc l'état initial de l'appel est bien appliqué.
@@ -357,33 +355,6 @@ class CallSignalingClient {
      */
     fun listenForSelfPreviewMode(callId: String, onEnabled: (Boolean) -> Unit): ListenerRegistration =
         listenForFieldChange(callId, { it.getBoolean(FIELD_SELF_PREVIEW) }, onEnabled)
-
-    /**
-     * Photo actuellement affichée en grand chez Jean pendant un diaporama
-     * commenté à distance (voir WebRtcCallEngine.listenForSlideshowPhoto).
-     *
-     * Une seule photo à la fois dans le document d'appel, remplacée à chaque
-     * fois que le proche fait défiler : envoyer toute la série d'un coup
-     * dépasserait la limite de taille d'un document Firestore dès quelques
-     * images. Valeur nulle ou vide = fin du diaporama, retour à la vidéo.
-     */
-    fun listenForSlideshowPhoto(callId: String, onPhoto: (String?) -> Unit): ListenerRegistration {
-        // Même règle que listenForFieldChange, mais ce champ-ci a besoin de
-        // notifier sa propre disparition : l'absence de photo signifie « fin
-        // du diaporama, retour à la vidéo », et doit donc être transmise.
-        // C'est pourquoi il ne passe pas par le raccourci commun, qui ignore
-        // les valeurs nulles.
-        var lastPhoto: String? = null
-        var seenOnce = false
-        return callDoc(callId).addSnapshotListener { snapshot, _ ->
-            if (snapshot == null) return@addSnapshotListener
-            val photo = snapshot.getString(FIELD_SLIDESHOW_PHOTO)
-            if (seenOnce && photo == lastPhoto) return@addSnapshotListener
-            seenOnce = true
-            lastPhoto = photo
-            onPhoto(photo)
-        }
-    }
 
     /**
      * Micro de la tablette coupé à distance par le proche (voir
@@ -727,7 +698,6 @@ class CallSignalingClient {
          * création (voir app.js, demarrerSousTitres).
          */
         private const val FIELD_SOUS_TITRES_MODE = "sousTitresMode"
-        private const val FIELD_SLIDESHOW_PHOTO = "slideshowPhotoBase64"
 
         /**
          * Document où la tablette dépose son jeton de notification.
