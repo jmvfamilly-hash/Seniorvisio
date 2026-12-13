@@ -132,14 +132,32 @@ class GooglePhotosPicker {
       );
     }
 
-    onStatut("Autorisation Google…");
-    const session = await this._appel("sessions", { method: "POST" });
-
-    const fenêtre = window.open(session.pickerUri, "_blank", "noopener");
+    // ═══ OUVERTE TOUT DE SUITE, VIDE — PAS APRÈS COUP ═══
+    //
+    // Si on attend d'avoir l'adresse du sélecteur (après l'autorisation
+    // Google ET la création de la session, deux allers-retours réseau) pour
+    // appeler window.open(), le navigateur ne voit plus ça comme la
+    // conséquence directe du clic et bloque la fenêtre — SANS TOUJOURS
+    // PRÉVENIR : rien ne s'ouvre, et rien n'indique pourquoi. C'était
+    // exactement ce qui se passait. Ouvrir une fenêtre vide ICI, avant le
+    // premier `await`, reste dans le geste du clic ; on la fait ensuite
+    // naviguer vers la bonne adresse une fois celle-ci connue — ça, aucun
+    // navigateur ne le bloque.
+    const fenêtre = window.open("", "_blank", "noopener");
     if (!fenêtre) {
-      await this._appel(`sessions/${session.id}`, { method: "DELETE" }).catch(() => {});
       throw new Error("La fenêtre Google Photos a été bloquée par le navigateur. Autorisez les popups pour ce site et réessayez.");
     }
+
+    onStatut("Autorisation Google…");
+    let session;
+    try {
+      session = await this._appel("sessions", { method: "POST" });
+    } catch (e) {
+      fenêtre.close();
+      throw e;
+    }
+
+    fenêtre.location.href = session.pickerUri;
 
     onStatut("Choisissez vos photos dans la fenêtre Google Photos, puis revenez ici…");
     const intervalleMs = analyserDuréePickerISO8601(
@@ -158,6 +176,10 @@ class GooglePhotosPicker {
     }
 
     onStatut("Photos choisies, téléchargement…");
+    // La sélection est faite : la fenêtre Google Photos n'a plus rien à
+    // montrer. On la referme nous-mêmes plutôt que de laisser un onglet
+    // Google ouvert sans raison après coup.
+    try { fenêtre.close(); } catch (e) { /* onglet déjà fermé par le proche, tant mieux */ }
     const { mediaItems } = await this._appel(`mediaItems?sessionId=${encodeURIComponent(session.id)}&pageSize=100`);
     await this._appel(`sessions/${session.id}`, { method: "DELETE" }).catch(() => {});
 
