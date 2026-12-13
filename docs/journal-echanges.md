@@ -602,3 +602,76 @@ pièce ; le libellé PWA a été reformulé pour refléter ce seul usage restant
 
 Le micro n'est désormais ouvert que pendant un appel (`WebRtcCallEngine`),
 jamais en tâche de fond.
+
+## 13/12 : pilotage web mis de côté, pivot vers le recueil + maquette confirmée
+
+**Décision de l'utilisateur, verbatim** : *« Mettre cette approche de côté
+(le pilotage a distance du browser) trop long a mettre au point. Par contre
+il y as un mécanisme qui fonctionne un peux c'est le partage de librairie de
+photos. Il faudrait lui ajouter le retour de ce que voi jean et des
+interactions répliques cote pwa pour zoomer et pan sur la photo en cours. Et
+remettre la gestion d'une librairie qui a disparue. [...] Il faut supprimer
+l'ancien mécanisme de partage instantané de photo. »*
+
+Trois volets : (1) **navigation web pilotée à distance** (`NavigationWebController`,
+tout le travail des §a/§b précédents, val145-val149) — mise en pause, code
+conservé tel quel, plus de nouvel effort dessus sauf demande explicite ;
+(2) **étoffer le recueil** — retour de ce que voit Jean + zoom/pan distant,
+gestion de librairie, import Google Photos ; (3) **supprimer le diaporama
+brut** (l'ancien mécanisme `slideshowPhotoBase64`, §2.1 de
+`docs/architecture-diaporama-galeries.md`).
+
+**Vérification du terrain avant de proposer un plan** : relecture du code
+réel (pas seulement les docs) — `recueils.js` côté PWA n'a que `créer()`
+(tout en un geste) et `supprimer()` (le recueil entier) : la « gestion
+disparue » n'a en fait jamais existé au-delà de la composition initiale,
+ce n'est pas une régression. Aucune trace de Google Photos dans le projet.
+Le diaporama brut est bien isolé (`CallSignalingClient.listenForSlideshowPhoto`,
+`IncomingCallActivity.showSlideshowPhoto`, PWA `setSlideshowPhoto`/
+`slideshowPhotos`) — sûr à retirer intégralement.
+
+**Plan proposé et confirmé par l'utilisateur** (4 étapes, chacune vérifiée
+par CI avant la suivante) : A — suppression du diaporama brut ; B — gestion
+de librairie côté PWA (ajouter/retirer une photo, renommer, sans tout
+recréer) ; C — import Google Photos (Picker API) ; D — retour visuel +
+zoom/pan répliqué pendant l'appel.
+
+**Maquette** (canvas `https://claude.ai/artifact/UiSutip1if4AktYuEFxzci`,
+écrans « Gestion » et « Appel »), deux itérations après retour de
+l'utilisateur :
+- 1ʳᵉ version : bascule « zoom local (vous seul) » / « vous pilotez le zoom
+  de Jean » — **rejetée** : *« Le zoom local et autres fonction est
+  inutile. »* Tout doit être distant, rien de local.
+- 2ᵉ version : uniquement des commandes distantes — zoom (−/+), loupe
+  (cadrage précis), ajuster à l'écran, une vignette (vue d'ensemble avec
+  rectangle de cadrage, pour déplacer le cadre chez Jean), et une liste de
+  « points particuliers » (cadrages nommés à l'intérieur d'une photo, ex.
+  « Le gâteau »). Ajusté une seconde fois : la demande de « liste de points
+  pour naviguer » visait en fait la **navigation entre les photos du
+  recueil**, pas seulement les cadrages internes — ajout d'une pellicule de
+  vignettes numérotées (tap direct vers n'importe quelle photo), gardée en
+  plus des points particuliers. **Confirmée par l'utilisateur** dans cette
+  forme.
+
+**Étape A faite** : suppression complète du diaporama brut.
+- Android : `showSlideshowPhoto`, `imageSlideshow` (layout), `CallSignalingClient.
+  listenForSlideshowPhoto`/`FIELD_SLIDESHOW_PHOTO`, `WebRtcCallEngine.
+  listenForSlideshowPhoto`/`slideshowListener`. L'énumération partagée
+  `HomeZonesController.Background.SLIDESHOW` reste : recueil, bureau distant
+  et navigation web s'en servent toujours.
+- PWA : fenêtre « Photos » entière (`paneSlideshow`), `slideshowInput`/
+  `slideshowNav`/`slideshowStopButton`/réplique `jeanSlideshow`,
+  `webrtc-engine.js::setSlideshowPhoto`. La classe CSS `.slideshow-counter`
+  reste, réutilisée par le compteur du recueil (`recueilCompteur`).
+
+**Vérifié par CI** :
+- Android (`claude/android-apk-debug-build-d3zwgj`, commit `3f692b4`) :
+  build validation `val150`, run `49122810487`, succès —
+  `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-49122810487/seniorvisio-validation-val150.apk`
+- PWA (`validation`, commit `b420d18`) : déploiement `seniorvisio-test`, run
+  `49122805459`, succès — `https://seniorvisio-test.web.app`
+
+**Reste à faire** : B (gestion de librairie PWA), C (import Google Photos),
+D (retour + zoom/pan répliqué sur la photo en cours). Point technique à
+vérifier en premier pour D : si l'API de Telephoto (`VisionneusePhotos`)
+permet un zoom/pan piloté par programme, pas seulement par geste.
