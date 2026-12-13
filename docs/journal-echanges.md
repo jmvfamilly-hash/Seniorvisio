@@ -721,7 +721,52 @@ répond clairement que ce n'est pas encore réglé.
 seul) ; le fonctionnement réel du bouton reste à confirmer une fois
 l'identifiant Google Cloud posé par l'utilisateur.
 
-**Reste à faire** : D (retour + zoom/pan répliqué sur la photo en cours).
-Point technique à vérifier en premier : si l'API de Telephoto
-(`VisionneusePhotos`) permet un zoom/pan piloté par programme, pas
-seulement par geste.
+**Identifiant Google Photos posé le 13/12** par l'utilisateur (client OAuth
+créé côté Google Cloud Console). Collé dans `firebase-config.js`
+(`GOOGLE_PHOTOS_CLIENT_ID`), commit `34e50fe` sur `validation`. Vérifié par
+CI — déploiement `seniorvisio-test`, run `49137649511`, succès. Reste à
+confirmer en usage réel par l'utilisateur.
+
+**Étape D faite** : zoom/pan/loupe répliqués à distance pendant un appel,
+plus navigation directe entre photos et points particuliers. Point
+technique vérifié d'abord (bloquant avant de coder, voir
+`docs/architecture-zoom-pan-recueil.md`) : Telephoto (`ZoomableState`,
+bibliothèque déjà utilisée par `VisionneusePhotos`) expose bien
+`zoomTo`/`panBy` pilotables par programme, pas seulement par geste — pas
+besoin du visualiseur IIIF de repli envisagé par l'utilisateur si ça
+posait problème.
+
+Deux points tranchés par l'utilisateur avant de coder (maquette déjà
+confirmée, ces deux détails ne l'étaient pas encore) : la « loupe » est une
+vraie loupe flottante (zone agrandie qui suit le point, pas un raccourci de
+zoom), et les « points particuliers » sont capturés pendant l'appel
+seulement, sans sauvegarde.
+
+Transport : quatre champs de plus sur le document d'appel
+(`recueilZoom`/`recueilPanX`/`recueilPanY`/`recueilLoupe`), même convention
+que `recueilId`/`recueilIndex` (aucun octet d'image). Côté tablette,
+`VisionneusePhotos` calcule le centrage absolu depuis
+`transformedContentBounds` (zoomTo seul ne centre pas sur le point voulu —
+son « centroid » ancre un point sous le doigt, pas un cadrage distant) puis
+corrige par `panBy`. La loupe réutilise exactement ce même calcul sur un
+second `ZoomableState`, à facteur fixe (×3), superposée sans remplacer la
+vue d'ensemble. Le retour automatique à vingt secondes du zoom local de
+Jean (geste accidentel) est suspendu tant qu'une consigne distante est
+active, pour ne pas défaire la présentation du proche en plein appel.
+Changer de photo repart d'un cadrage ajusté, des deux côtés.
+
+Côté PWA : vignette avec glisser pour poser le centre (throttlé à 10
+écritures/s), boutons zoom −/+/ajuster/loupe, filmstrip numéroté (saute
+directement à une photo, réutilise le transport `recueilId`/`recueilIndex`
+déjà existant — rien de neuf à transporter pour ça), chips de points
+particuliers (capture le cadrage courant, non sauvegardé).
+
+**Vérifié par CI** : Android (`claude/android-apk-debug-build-d3zwgj`,
+commit `ddd76f7`) : build validation `val151`, run `49139276440`, succès —
+`https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-49139276440/seniorvisio-validation-val151.apk`.
+PWA (`validation`, commit `22b9575`) : déploiement `seniorvisio-test`, run
+`49139329090`, succès — `https://seniorvisio-test.web.app`.
+
+**Reste à faire** : rien de planifié pour l'instant sur ce chantier recueil
+— à confirmer en usage réel par l'utilisateur (zoom/pan/loupe pendant un
+vrai appel, import Google Photos).
