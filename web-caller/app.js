@@ -3732,16 +3732,62 @@ let cadrageLoupe = false;
 // recueil.md, §4) : aucune écriture Firestore dédiée, perdus à la fin.
 let pointsParticuliers = [];
 
+// ═══ CONFIRMATION QUE LE CADRAGE A EU LIEU CÔTÉ TABLETTE ═══
+//
+// dernierCadrageEnvoyé : ce qu'on vient de demander. dernierCadrageAppliqué :
+// ce que la tablette vient de confirmer avoir posé (voir onCadrageApplique
+// plus bas). Le cadre reste jaune tant que les deux ne coïncident pas —
+// c'est-à-dire tant qu'aucune confirmation n'est encore arrivée pour LA
+// dernière consigne envoyée — et repasse jaune dès le prochain geste, qui
+// change dernierCadrageEnvoyé avant même l'écriture Firestore.
+let dernierCadrageEnvoyé = null;
+let dernierCadrageAppliqué = null;
+
+function cadrageProche(a, b) {
+  if (!a || !b) return false;
+  return Math.abs(a.zoom - b.zoom) < 0.01 &&
+    Math.abs(a.panX - b.panX) < 0.005 &&
+    Math.abs(a.panY - b.panY) < 0.005;
+}
+
+function majIndicateurCadrageAppliqué() {
+  if (!els.recueilViewport) return;
+  els.recueilViewport.classList.toggle(
+    "appliqué",
+    cadrageProche(dernierCadrageEnvoyé, dernierCadrageAppliqué),
+  );
+}
+
+engine.onCadrageApplique((zoom, panX, panY) => {
+  dernierCadrageAppliqué = { zoom, panX, panY };
+  majIndicateurCadrageAppliqué();
+});
+
+// Proportion réelle de la bande de photos chez Jean (voir
+// publierProportionRecueil côté Android) : remplace le 4/3 par défaut dès
+// qu'elle est connue, pour que le cadre pointillé ait la même forme que ce
+// que Jean voit vraiment.
+engine.onRecueilBandeAspectRatio((ratio) => {
+  if (els.recueilVignettePan) {
+    els.recueilVignettePan.style.setProperty("--recueil-bande-ratio", ratio);
+  }
+});
+
 function reinitialiserCadrage() {
   cadrageZoom = CADRAGE_ZOOM_MIN;
   cadragePanX = 0.5;
   cadragePanY = 0.5;
   cadrageLoupe = false;
   pointsParticuliers = [];
+  dernierCadrageEnvoyé = null;
+  dernierCadrageAppliqué = null;
+  majIndicateurCadrageAppliqué();
   renderCadrage();
 }
 
 function envoyerCadrageMaintenant() {
+  dernierCadrageEnvoyé = { zoom: cadrageZoom, panX: cadragePanX, panY: cadragePanY };
+  majIndicateurCadrageAppliqué();
   engine.envoyerCadrage({
     zoom: cadrageZoom,
     panX: cadragePanX,

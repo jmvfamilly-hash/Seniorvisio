@@ -1106,7 +1106,10 @@ body.verrouille { overflow: hidden; }
   position: relative;
   width: 100%;
   max-width: 220px;
-  aspect-ratio: 4 / 3;
+  /* Remplacé en JS dès que la tablette a signalé la vraie forme de sa bande
+     de consultation (voir onRecueilBandeAspectRatio, app.js) : 4/3 n'est
+     qu'un repère avant la toute première mesure. */
+  aspect-ratio: var(--recueil-bande-ratio, 4 / 3);
   border-radius: 8px;
   overflow: hidden;
   background: #000;
@@ -1123,9 +1126,17 @@ body.verrouille { overflow: hidden; }
 
 .recueil-viewport {
   position: absolute;
+  /* Jaune : la tablette n'a pas encore confirmé ce cadrage précis. Vert
+     (.appliqué) : c'est exactement ce que Jean voit maintenant. Repasse
+     jaune dès le prochain geste — voir majIndicateurCadrageAppliqué, app.js. */
   border: 2px dashed #f1c40f;
   box-sizing: border-box;
   pointer-events: none;
+  transition: border-color 0.2s ease;
+}
+
+.recueil-viewport.appliqué {
+  border-color: #2ecc71;
 }
 
 .recueil-cadrage-boutons {

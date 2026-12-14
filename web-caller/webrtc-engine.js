@@ -44,6 +44,16 @@ class RealCallEngine extends CallEngine {
     // chaque écriture sur le document d'appel, sous-titres compris.
     this._recueilAfficheCb = null;
     this._dernierRecueilAffiche = null;
+    // Forme réelle de la bande de consultation chez Jean (voir
+    // CallSignalingClient.publierProportionRecueil) : sert à poser le cadre
+    // pointillé du PWA à la même proportion, pas une valeur fixe 4/3.
+    this._recueilBandeRatioCb = null;
+    this._dernierRecueilBandeRatio = null;
+    // Le cadrage que la tablette vient réellement d'appliquer (voir
+    // CallSignalingClient.publierCadrageAppliqué) — comparé côté PWA au
+    // dernier cadrage envoyé pour savoir si la consigne a eu lieu.
+    this._cadrageAppliqueCb = null;
+    this._dernierCadrageApplique = null;
     this._lastCaptionDebugMessage = null;
     this._hasNotifiedConnected = false;
     this._hasReportedCalleeError = false;
@@ -395,6 +405,21 @@ class RealCallEngine extends CallEngine {
    */
   onRecueilAffiche(callback) { this._recueilAfficheCb = callback; }
 
+  /**
+   * La proportion (largeur / hauteur) de la bande où Jean voit les photos,
+   * mesurée côté tablette (voir CallSignalingClient.publierProportionRecueil).
+   * Sans elle, le cadre pointillé supposait une vignette 4/3 fixe, qui ne
+   * correspond pas forcément à la vraie forme de sa dalle.
+   */
+  onRecueilBandeAspectRatio(callback) { this._recueilBandeRatioCb = callback; }
+
+  /**
+   * Le cadrage que la tablette vient réellement d'appliquer (zoom, panX,
+   * panY) — pas celui que le proche a demandé, celui que Jean voit
+   * maintenant. Voir CallSignalingClient.publierCadrageAppliqué.
+   */
+  onCadrageApplique(callback) { this._cadrageAppliqueCb = callback; }
+
   async startCall(targetId, callerName, initialSettings = {}) {
     // Capturé au tout début : si cancelCall() est appelé pendant que cette
     // fonction attend encore (caméra, création de l'offre, écriture
@@ -728,6 +753,29 @@ class RealCallEngine extends CallEngine {
           this._recueilAfficheCb && this._recueilAfficheCb(
             data.recueilRangAffiche,
             data.recueilTotalAffiche || 0
+          );
+        }
+      }
+      // Forme réelle de la bande de photos chez Jean (voir
+      // CallSignalingClient.publierProportionRecueil ci-dessus).
+      if (typeof data.recueilBandeAspectRatio === "number" && data.recueilBandeAspectRatio > 0) {
+        if (data.recueilBandeAspectRatio !== this._dernierRecueilBandeRatio) {
+          this._dernierRecueilBandeRatio = data.recueilBandeAspectRatio;
+          this._recueilBandeRatioCb && this._recueilBandeRatioCb(data.recueilBandeAspectRatio);
+        }
+      }
+      // Le cadrage effectivement posé chez Jean (voir
+      // CallSignalingClient.publierCadrageAppliqué ci-dessus) : les trois
+      // champs sont lus et comparés ensemble, comme recueilRangAffiche, pour
+      // ne prévenir qu'une fois le trio réellement posé.
+      if (typeof data.recueilZoomAffiche === "number") {
+        const clé = `${data.recueilZoomAffiche}|${data.recueilPanXAffiche}|${data.recueilPanYAffiche}`;
+        if (clé !== this._dernierCadrageApplique) {
+          this._dernierCadrageApplique = clé;
+          this._cadrageAppliqueCb && this._cadrageAppliqueCb(
+            data.recueilZoomAffiche,
+            data.recueilPanXAffiche,
+            data.recueilPanYAffiche,
           );
         }
       }
