@@ -767,6 +767,40 @@ commit `ddd76f7`) : build validation `val151`, run `49139276440`, succès —
 PWA (`validation`, commit `22b9575`) : déploiement `seniorvisio-test`, run
 `49139329090`, succès — `https://seniorvisio-test.web.app`.
 
-**Reste à faire** : rien de planifié pour l'instant sur ce chantier recueil
-— à confirmer en usage réel par l'utilisateur (zoom/pan/loupe pendant un
-vrai appel, import Google Photos).
+**Retour utilisateur du 14/12, photo tablette à l'appui** : deux bandes
+noires visibles au-dessus et en dessous de la photo présentée en appel
+(flèches vertes sur la capture), cadre pointillé PWA en proportion fixe
+4/3 au lieu de la vraie forme de la bande chez Jean, et aucun retour PWA
+pour savoir si le cadrage demandé avait eu lieu côté tablette.
+
+Investigation : la notification système « Appel entrant » (hypothèse
+initiale) est déjà annulée dans `onCreate`, avant toute connexion — pas la
+cause. `bandeDeConsultation()`/`poserBande()` calculent déjà une bande
+serrée, sans marge superflue repérée en lecture de code. Hypothèse retenue :
+les bandes noires sont le lettrage normal de `ContentScale.Fit` (jamais de
+recadrage, décision déjà actée) quand le cadrage envoyé supposait une
+vignette 4/3 qui ne correspond pas à la vraie bande — donc à reconfirmer
+une fois le correctif de proportion ci-dessous en usage réel, avant de
+toucher au calcul de bande côté Android.
+
+**Deux correctifs faits** (détail : `docs/architecture-zoom-pan-recueil.md`
+§6) :
+- Proportion réelle : nouveau champ `recueilBandeAspectRatio`, publié par
+  la tablette (largeur/hauteur de `hoteRecueil`) à chaque changement de
+  taille de bande ; le cadre pointillé du PWA (`.recueil-vignette-pan`)
+  prend cette proportion au lieu du 4/3 fixe.
+- Confirmation appliquée : nouveaux champs `recueilZoomAffiche`/
+  `recueilPanXAffiché`/`recueilPanYAffiché`, écho du cadrage réellement posé
+  (pas celui demandé) ; le cadre (`.recueil-viewport`) passe au vert une
+  fois confirmé, repasse jaune dès le geste suivant.
+
+**Vérifié par CI** : Android (`claude/android-apk-debug-build-d3zwgj`,
+commit `5a0ae5a`) : build validation `val152`, run `49387144845`, succès —
+`https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-49387144845/seniorvisio-validation-val152.apk`.
+PWA (`validation`, commit `974b1c3`) : déploiement `seniorvisio-test`, run
+`49387076021`, succès — `https://seniorvisio-test.web.app`.
+
+**Reste à faire** : reconfirmer en usage réel (nouvelle capture tablette
+pendant un appel) si les bandes noires ont disparu ou réduit maintenant que
+le cadre PWA a la bonne proportion ; sinon revenir sur le calcul de bande
+Android (`bandeDeConsultation`) avec cette nouvelle information.
