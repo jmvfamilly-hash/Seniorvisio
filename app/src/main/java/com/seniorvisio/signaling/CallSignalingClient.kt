@@ -189,6 +189,32 @@ class CallSignalingClient {
         )
     }
 
+    /**
+     * La forme réelle de la bande de consultation chez Jean (largeur / hauteur
+     * en pixels), pour que le cadre pointillé du PWA ait la même proportion
+     * que ce que Jean voit vraiment — sans quoi un cadrage posé pile sur une
+     * vignette 4/3 peut laisser des bandes chez Jean si sa dalle a une autre
+     * forme. Voir docs/architecture-zoom-pan-recueil.md.
+     */
+    fun publierProportionRecueil(callId: String, ratio: Double) {
+        callDoc(callId).update(FIELD_RECUEIL_BANDE_RATIO, ratio)
+    }
+
+    /**
+     * Le cadrage que la tablette vient réellement d'appliquer — pas celui
+     * demandé, celui posé. Le PWA compare les deux pour savoir si sa consigne
+     * a eu lieu (cadre vert) ou reste en attente (cadre jaune).
+     */
+    fun publierCadrageAppliqué(callId: String, zoom: Float, panX: Float, panY: Float) {
+        callDoc(callId).update(
+            mapOf(
+                FIELD_RECUEIL_ZOOM_AFFICHE to zoom.toDouble(),
+                FIELD_RECUEIL_PAN_X_AFFICHE to panX.toDouble(),
+                FIELD_RECUEIL_PAN_Y_AFFICHE to panY.toDouble(),
+            )
+        )
+    }
+
     fun updateStatus(callId: String, status: String) {
         callDoc(callId).update(FIELD_STATUS, status)
             .addOnFailureListener { e ->
@@ -683,6 +709,10 @@ class CallSignalingClient {
         private const val FIELD_ANSWER_SDP = "answerSdp"
         private const val FIELD_RECUEIL_RANG_AFFICHE = "recueilRangAffiche"
         private const val FIELD_RECUEIL_TOTAL_AFFICHE = "recueilTotalAffiche"
+        private const val FIELD_RECUEIL_BANDE_RATIO = "recueilBandeAspectRatio"
+        private const val FIELD_RECUEIL_ZOOM_AFFICHE = "recueilZoomAffiche"
+        private const val FIELD_RECUEIL_PAN_X_AFFICHE = "recueilPanXAffiche"
+        private const val FIELD_RECUEIL_PAN_Y_AFFICHE = "recueilPanYAffiche"
         private const val FIELD_REMOTE_VOLUME = "remoteVolume"
         private const val FIELD_ALERT_STARTED_AT = "alertStartedAt"
         private const val FIELD_ALERT_DURATION = "alertDurationSeconds"

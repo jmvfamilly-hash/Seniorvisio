@@ -352,6 +352,26 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
         signaling.publierPositionRecueil(id, rang, total)
     }
 
+    /**
+     * Voir CallSignalingClient.publierProportionRecueil : la forme réelle de
+     * la bande de consultation chez Jean, pour que le cadre du PWA en ait la
+     * même proportion.
+     */
+    fun publierProportionRecueil(ratio: Double) {
+        val id = callId ?: return
+        signaling.publierProportionRecueil(id, ratio)
+    }
+
+    /**
+     * Voir CallSignalingClient.publierCadrageAppliqué : confirme au proche
+     * que le cadrage qu'il vient de demander est bien celui que Jean voit
+     * maintenant.
+     */
+    fun publierCadrageAppliqué(zoom: Float, panX: Float, panY: Float) {
+        val id = callId ?: return
+        signaling.publierCadrageAppliqué(id, zoom, panX, panY)
+    }
+
     override fun hangUp() {
         // La pile d'appel est journalisée, et ce n'est pas du luxe : « l'appel
         // s'est arrêté tout seul » a plusieurs causes possibles — le chien de

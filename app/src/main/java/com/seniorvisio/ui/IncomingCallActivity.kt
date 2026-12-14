@@ -991,6 +991,9 @@ class IncomingCallActivity : AppCompatActivity() {
                 rang = rang,
                 surRang = { voulu -> allerAuRecueil(voulu) },
                 cadrage = cadrage,
+                onCadrageAppliqué = { appliqué ->
+                    callEngine.publierCadrageAppliqué(appliqué.zoom, appliqué.panX, appliqué.panY)
+                },
             )
         }
     }
@@ -1152,6 +1155,18 @@ class IncomingCallActivity : AppCompatActivity() {
         params.height = hauteur
         params.topMargin = haut
         vue.layoutParams = params
+        // La bande des photos a une forme propre (largeur de l'écran, hauteur
+        // ci-dessus) : le PWA en a besoin pour que son cadre pointillé ait la
+        // même proportion que ce que Jean voit vraiment (voir
+        // publierProportionRecueil, docs/architecture-zoom-pan-recueil.md).
+        // Pas pour la bande des titres/transcription, qui ne concerne pas le
+        // cadrage.
+        if (vue === hoteRecueil && hauteur > 0) {
+            val largeur = findViewById<View>(R.id.callRoot)?.width ?: 0
+            if (largeur > 0) {
+                callEngine.publierProportionRecueil(largeur.toDouble() / hauteur.toDouble())
+            }
+        }
         return true
     }
 

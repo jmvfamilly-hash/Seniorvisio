@@ -155,6 +155,11 @@ fun VisionneusePhotos(
     // null : aucune consigne distante, le geste de Jean reste seul maître
     // (c'est le cas de l'accueil, où personne ne pilote à distance).
     cadrage: Cadrage? = null,
+    // Appelé une fois le cadrage ci-dessus effectivement posé à l'écran —
+    // jamais à l'accueil, où cadrage reste toujours null. Sert à prévenir le
+    // proche que sa consigne a eu lieu (voir IncomingCallActivity), pas à
+    // Jean, qui n'a rien à en faire.
+    onCadrageAppliqué: (Cadrage) -> Unit = {},
 ) {
     if (photos.isEmpty()) return
 
@@ -168,6 +173,7 @@ fun VisionneusePhotos(
     // ça, ils garderaient la toute première version — celle d'un écran qui
     // n'affiche peut-être plus rien.
     val rappelCourant by rememberUpdatedState(surRang)
+    val rappelAppliqué by rememberUpdatedState(onCadrageAppliqué)
 
     // ═══ L'EXTÉRIEUR DÉPLACE LE PAGER ═══
     //
@@ -230,6 +236,7 @@ fun VisionneusePhotos(
             val consigne = cadrage ?: return@LaunchedEffect
             if (page != état.settledPage) return@LaunchedEffect
             appliquerCadrage(étatZoom.zoomableState, consigne.zoom, consigne.panX, consigne.panY, tailleVue)
+            rappelAppliqué(consigne)
         }
 
         Box(modifier = Modifier.fillMaxSize()) {

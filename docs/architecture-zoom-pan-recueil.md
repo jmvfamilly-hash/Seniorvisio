@@ -152,3 +152,62 @@ Repris de `project/Appel.dc.html` (v4), confirmé par l'utilisateur :
    une nouvelle rangée de vignettes dans l'UI d'appel.
 3. Loupe et points particuliers — une fois les points ouverts (§4)
    tranchés.
+
+## 6. Correctifs du 14/12 : proportion réelle et confirmation appliquée
+
+Retour utilisateur après la mise en service de l'étape D (photo tablette à
+l'appui) : le cadre pointillé du PWA (vignette 4/3 fixe) ne montrait pas la
+vraie forme de la bande chez Jean, et rien ne disait au proche si sa consigne
+avait eu lieu. Deux correctifs, plus une investigation encore ouverte.
+
+**Proportion réelle (annule le choix du §2)** : contrairement à ce qui était
+tranché plus haut (« le zoom/pan n'a qu'un sens »), un champ retour s'est
+avéré nécessaire — pas pour la position (Jean ne zoome pas de son côté, ça
+reste vrai), mais pour la FORME du cadre lui-même. Nouveau champ sur le
+document d'appel :
+
+| champ                     | sens                                                              | écrit par |
+|---------------------------|--------------------------------------------------------------------|-----------|
+| `recueilBandeAspectRatio` | largeur / hauteur en pixels de la bande de consultation chez Jean   | tablette  |
+
+Publié dans `IncomingCallActivity.appliquerBande`, uniquement quand la vue
+posée est `hoteRecueil` (pas la bande des titres/transcription, qui partage
+la même fonction mais ne concerne pas le cadrage) et seulement quand la
+bande a réellement changé de taille (même garde-fou que le `topMargin`/
+`height` déjà en place). Côté PWA, `.recueil-vignette-pan` passe d'un
+`aspect-ratio: 4/3` fixe à `var(--recueil-bande-ratio, 4/3)`, posé par JS dès
+que `onRecueilBandeAspectRatio` reçoit la première valeur.
+
+**Confirmation appliquée (cadre jaune → vert)** : trois champs de plus,
+écho de ce qui a été RÉELLEMENT posé (et non de ce qui a été demandé), même
+esprit que `recueilRangAffiche` :
+
+| champ                | sens                                             |
+|----------------------|---------------------------------------------------|
+| `recueilZoomAffiche` | zoom effectivement appliqué par `appliquerCadrage` |
+| `recueilPanXAffiche` | centre X effectivement appliqué                    |
+| `recueilPanYAffiche` | centre Y effectivement appliqué                    |
+
+Publiés par `VisionneusePhotos` via un nouveau callback
+`onCadrageAppliqué: (Cadrage) -> Unit`, appelé juste après
+`appliquerCadrage()` dans le même `LaunchedEffect` — jamais à l'accueil, où
+ce callback reste à vide par défaut. Côté PWA, `.recueil-viewport` (le
+rectangle en pointillés) compare le dernier cadrage ENVOYÉ au dernier
+cadrage CONFIRMÉ (tolérance ~0.01 en zoom, ~0.005 en pan, pour absorber
+l'arrondi Firestore) : bordure verte si les deux coïncident, jaune sinon —
+et jaune de nouveau dès le geste suivant, avant même l'écriture Firestore,
+puisque « envoyé » change immédiatement.
+
+**Espace vide au-dessus/en dessous de la photo (encore ouvert)** : la
+notification système « Appel entrant » est déjà annulée dans
+`IncomingCallActivity.onCreate`, avant toute connexion — écartée comme
+cause après vérification du code. `bandeDeConsultation()`/`poserBande()`
+calculent déjà une bande serrée (bas du texte horloge/bouton sommeil → haut
+de la barre de navigation/zone de texte), sans marge superflue trouvée à la
+lecture. Hypothèse la plus probable : les bandes visibles sur la capture
+étaient le lettrage inévitable de `ContentScale.Fit` (jamais de recadrage,
+décision déjà actée) quand le cadrage envoyé par le PWA supposait une
+vignette 4/3 qui ne correspondait pas à la vraie bande — donc en grande
+partie résolu par le correctif de proportion ci-dessus. À reconfirmer avec
+une nouvelle capture après déploiement avant de toucher au calcul de bande
+côté Android.
