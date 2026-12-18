@@ -299,12 +299,16 @@
           <!-- Cadrage à distance de la photo en cours : zoom, pan (via la
                vignette ci-dessous), loupe, ajuster. Tout est répliqué chez
                Jean en pleine qualité (voir VisionneusePhotos côté Android) —
-               rien de tout ça n'agit sur l'aperçu local. Voir
-               docs/architecture-zoom-pan-recueil.md. -->
+               rien de tout ça n'agit sur l'aperçu local.
+
+               La vignette EST l'écran de Jean (même proportion, bordure
+               jaune/verte selon la confirmation) : la photo dedans est
+               mise à l'échelle et déplacée en JS pour montrer exactement
+               ce qu'il voit, jamais la photo entière avec un repère dessus.
+               Voir docs/architecture-zoom-pan-recueil.md. -->
           <div class="recueil-cadrage" id="recueilCadrage">
             <div class="recueil-vignette-pan" id="recueilVignettePan">
               <img id="recueilVignettePanImg" alt="">
-              <div class="recueil-viewport" id="recueilViewport"></div>
             </div>
             <div class="recueil-cadrage-boutons">
               <button id="recueilZoomMoins" class="secondary" title="Moins de zoom" aria-label="Moins de zoom">−</button>

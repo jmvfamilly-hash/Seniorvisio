@@ -602,7 +602,6 @@ const els = {
   recueilCadrage: el("recueilCadrage"),
   recueilVignettePan: el("recueilVignettePan"),
   recueilVignettePanImg: el("recueilVignettePanImg"),
-  recueilViewport: el("recueilViewport"),
   recueilZoomMoins: el("recueilZoomMoins"),
   recueilZoomPlus: el("recueilZoomPlus"),
   recueilAjuster: el("recueilAjuster"),
@@ -3751,8 +3750,8 @@ function cadrageProche(a, b) {
 }
 
 function majIndicateurCadrageAppliqué() {
-  if (!els.recueilViewport) return;
-  els.recueilViewport.classList.toggle(
+  if (!els.recueilVignettePan) return;
+  els.recueilVignettePan.classList.toggle(
     "appliqué",
     cadrageProche(dernierCadrageEnvoyé, dernierCadrageAppliqué),
   );
@@ -3771,9 +3770,8 @@ engine.onRecueilBandeAspectRatio((ratio) => {
   if (els.recueilVignettePan) {
     els.recueilVignettePan.style.setProperty("--recueil-bande-ratio", ratio);
   }
-  // La boîte change de forme : le rectangle de la photo dedans (voir
-  // rectanglePhotoDansVignette) et donc la position du cadre jaune en
-  // dépendent directement.
+  // La boîte change de forme : la mise à l'échelle de la photo dedans (voir
+  // tailleAjustéeDansVignette, renderCadrage) en dépend directement.
   renderCadrage();
 });
 
@@ -3878,25 +3876,22 @@ if (els.recueilFilmstrip) {
 }
 
 /**
- * Le rectangle de la photo DANS la vignette — en fractions de la boîte.
+ * La taille, en fractions de la boîte, qu'occupe la photo à zoom 1 — avant
+ * tout zoom, exactement l'équivalent de l'object-fit: contain du CSS.
  *
- * ═══ POURQUOI PAS TOUTE LA BOÎTE ═══
+ * ═══ À QUOI ÇA SERT ENCORE, MAINTENANT QUE L'IMAGE EST POSITIONNÉE EN JS ═══
  *
- * La boîte a la proportion de la bande chez Jean (--recueil-bande-ratio),
- * l'image dedans est en object-fit: contain : dès que la photo n'a pas
- * exactement cette proportion, elle laisse des bandes noires de part et
- * d'autre À L'INTÉRIEUR de la boîte, exactement comme chez Jean. Mais
- * panX/panY (voir Cadrage, VisionneusePhotos.appliquerCadrage côté Android)
- * sont normalisés DANS LA PHOTO, pas dans la boîte qui la contient — sans
- * cette conversion, poser le doigt dans une bande noire visait un point hors
- * de la photo, et le cadre jaune affiché ici ne correspondait à rien de ce
- * que montrait réellement la tablette.
+ * La boîte (.recueil-vignette-pan) EST le cadre : elle garde toujours la
+ * proportion de la bande chez Jean (--recueil-bande-ratio), qu'on soit
+ * zoomé ou non — voir renderCadrage. Ce que cette fonction donne, c'est le
+ * facteur d'échelle de référence (largeur/hauteur à zoom 1) dont part le
+ * zoom demandé, en fractions de LA BOÎTE : la seule inconnue qui dépend de
+ * la forme de la photo plutôt que du cadrage en cours.
  *
  * null tant que l'image n'a pas encore ses dimensions naturelles (avant son
- * événement load) : l'appelant retombe alors sur la boîte entière, repère
- * imparfait mais pas pire qu'avant cette correction.
+ * événement load) : les appelants retombent alors sur la boîte entière.
  */
-function rectanglePhotoDansVignette() {
+function tailleAjustéeDansVignette() {
   const zone = els.recueilVignettePan;
   const img = els.recueilVignettePanImg;
   if (!zone || !img || !img.naturalWidth || !img.naturalHeight) return null;
@@ -3906,25 +3901,53 @@ function rectanglePhotoDansVignette() {
   const ratioPhoto = img.naturalWidth / img.naturalHeight;
   const largeur = ratioPhoto > ratioBoite ? 1 : ratioPhoto / ratioBoite;
   const hauteur = ratioPhoto > ratioBoite ? ratioBoite / ratioPhoto : 1;
-  return { gauche: (1 - largeur) / 2, haut: (1 - hauteur) / 2, largeur, hauteur };
+  return { largeur, hauteur };
 }
 
-/** Le rectangle en pointillés sur la vignette : ce que la tablette montre. */
+/**
+ * Positionne l'image dans la boîte pour qu'elle montre EXACTEMENT ce que
+ * Jean a sous les yeux — pas un repère approximatif.
+ *
+ * ═══ LA BOÎTE EST L'ÉCRAN, PAS UN CADRE DEDANS ═══
+ *
+ * Avant cette version, la vignette montrait la photo entière, et un petit
+ * rectangle pointillé À L'INTÉRIEUR indiquait où le proche zoomait —
+ * l'inverse de ce qui est utile : ce qu'on veut voir, c'est ce que Jean voit
+ * EN GRAND, pas une mignature de la photo entière avec une case cochée
+ * dessus. La boîte garde donc toujours la même forme (celle de la bande
+ * chez Jean, --recueil-bande-ratio) quel que soit le zoom, et c'est la
+ * photo DEDANS qui est mise à l'échelle et déplacée pour occuper
+ * exactement ce que le cadre (jaune ou vert) représente.
+ *
+ * ═══ LE CALCUL, ET POURQUOI IL REPRODUIT appliquerCadrage CÔTÉ ANDROID ═══
+ *
+ * zoomableState.transformedContentBounds, côté tablette, décrit la photo
+ * après ajustement (ContentScale.Fit) puis zoom : exactement
+ * largeurAjustée/hauteurAjustée ci-dessous, multipliées par cadrageZoom. Le
+ * point à (panX, panY) DANS CETTE PHOTO se retrouve ensuite centré dans la
+ * vue (panBy) — donc son coin haut-gauche est décalé de moitié-boîte moins
+ * panX/panY fois sa taille. Les deux calculs sont le même, posé une fois ici
+ * et une fois côté Kotlin : sans ça, le cadre montrerait autre chose que ce
+ * que la tablette affiche réellement.
+ */
 function renderCadrage() {
   if (els.recueilVignettePanImg) {
     const courant = recueilCourant();
     const élément = courant && courant.prêts[recueilRang];
     els.recueilVignettePanImg.src = élément ? élément.source : "";
   }
-  if (els.recueilViewport) {
-    const photo = rectanglePhotoDansVignette() || { gauche: 0, haut: 0, largeur: 1, hauteur: 1 };
-    const fraction = Math.min(1, 1 / cadrageZoom);
-    const gauche = Math.min(Math.max(cadragePanX - fraction / 2, 0), 1 - fraction);
-    const haut = Math.min(Math.max(cadragePanY - fraction / 2, 0), 1 - fraction);
-    els.recueilViewport.style.left = `${(photo.gauche + gauche * photo.largeur) * 100}%`;
-    els.recueilViewport.style.top = `${(photo.haut + haut * photo.hauteur) * 100}%`;
-    els.recueilViewport.style.width = `${fraction * photo.largeur * 100}%`;
-    els.recueilViewport.style.height = `${fraction * photo.hauteur * 100}%`;
+  if (els.recueilVignettePanImg) {
+    const taille = tailleAjustéeDansVignette();
+    if (taille && taille.largeur > 0 && taille.hauteur > 0) {
+      const largeur = taille.largeur * cadrageZoom;
+      const hauteur = taille.hauteur * cadrageZoom;
+      const gauche = 0.5 - cadragePanX * largeur;
+      const haut = 0.5 - cadragePanY * hauteur;
+      els.recueilVignettePanImg.style.left = `${gauche * 100}%`;
+      els.recueilVignettePanImg.style.top = `${haut * 100}%`;
+      els.recueilVignettePanImg.style.width = `${largeur * 100}%`;
+      els.recueilVignettePanImg.style.height = `${hauteur * 100}%`;
+    }
   }
   if (els.recueilLoupe) els.recueilLoupe.classList.toggle("actif", cadrageLoupe);
   renderPointsParticuliers();
@@ -3969,13 +3992,17 @@ on("recueilAjouterPoint", "click", () => ajouterPointParticulier());
     if (!rect.width || !rect.height) return;
     const xBoite = (évt.clientX - rect.left) / rect.width;
     const yBoite = (évt.clientY - rect.top) / rect.height;
-    const photo = rectanglePhotoDansVignette();
-    if (photo && photo.largeur > 0 && photo.hauteur > 0) {
-      // Converti de « fraction de la boîte » (ce que le doigt touche) vers
-      // « fraction de la photo » (ce qu'attend la tablette) — voir
-      // rectanglePhotoDansVignette.
-      cadragePanX = Math.min(Math.max((xBoite - photo.gauche) / photo.largeur, 0), 1);
-      cadragePanY = Math.min(Math.max((yBoite - photo.haut) / photo.hauteur, 0), 1);
+    const taille = tailleAjustéeDansVignette();
+    if (taille && taille.largeur > 0 && taille.hauteur > 0) {
+      // La boîte montre la photo TELLE QUE ZOOMÉE en ce moment (voir
+      // renderCadrage) : le point du doigt n'est donc pas une fraction de
+      // la photo entière, mais de la portion actuellement affichée. On
+      // retrouve le point réel dans la photo en inversant exactement le
+      // calcul de renderCadrage (gauche = 0.5 - panX * largeurActuelle).
+      const largeurActuelle = taille.largeur * cadrageZoom;
+      const hauteurActuelle = taille.hauteur * cadrageZoom;
+      cadragePanX = Math.min(Math.max(cadragePanX + (xBoite - 0.5) / largeurActuelle, 0), 1);
+      cadragePanY = Math.min(Math.max(cadragePanY + (yBoite - 0.5) / hauteurActuelle, 0), 1);
     } else {
       cadragePanX = Math.min(Math.max(xBoite, 0), 1);
       cadragePanY = Math.min(Math.max(yBoite, 0), 1);

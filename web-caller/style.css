@@ -1098,10 +1098,14 @@ body.verrouille { overflow: hidden; }
   margin-top: 4px;
 }
 
-/* La vignette : toute la photo, en petit, pour qu'on voie où on pointe. Le
-   rectangle en pointillés montre le cadrage actuellement envoyé — sans lui,
-   rien ne distinguerait « pas encore zoomé » de « zoomé pile sur ce qu'on
-   regarde déjà ». */
+/* La vignette EST l'écran de Jean, pas une mignature de la photo entière
+   avec un repère dessus : elle garde toujours la proportion de sa bande de
+   consultation (--recueil-bande-ratio), qu'on soit zoomé ou non, et montre
+   dedans exactement ce qu'il voit (voir renderCadrage, app.js, qui met la
+   photo à l'échelle et la déplace pour ça). Jaune : la tablette n'a pas
+   encore confirmé ce cadrage précis. Vert (.appliqué) : c'est exactement ce
+   que Jean voit maintenant. Repasse jaune dès le prochain geste — voir
+   majIndicateurCadrageAppliqué, app.js. */
 .recueil-vignette-pan {
   position: relative;
   width: 100%;
@@ -1110,33 +1114,27 @@ body.verrouille { overflow: hidden; }
      de consultation (voir onRecueilBandeAspectRatio, app.js) : 4/3 n'est
      qu'un repère avant la toute première mesure. */
   aspect-ratio: var(--recueil-bande-ratio, 4 / 3);
+  border: 2px dashed #f1c40f;
   border-radius: 8px;
+  box-sizing: border-box;
   overflow: hidden;
   background: #000;
   touch-action: none;
   cursor: crosshair;
-}
-
-.recueil-vignette-pan img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  pointer-events: none;
-}
-
-.recueil-viewport {
-  position: absolute;
-  /* Jaune : la tablette n'a pas encore confirmé ce cadrage précis. Vert
-     (.appliqué) : c'est exactement ce que Jean voit maintenant. Repasse
-     jaune dès le prochain geste — voir majIndicateurCadrageAppliqué, app.js. */
-  border: 2px dashed #f1c40f;
-  box-sizing: border-box;
-  pointer-events: none;
   transition: border-color 0.2s ease;
 }
 
-.recueil-viewport.appliqué {
+.recueil-vignette-pan.appliqué {
   border-color: #2ecc71;
+}
+
+/* Position et taille posées en JS (voir renderCadrage, app.js) pour
+   reproduire exactement l'ajustement (ContentScale.Fit) puis le zoom/pan
+   appliqués côté tablette — jamais de object-fit ici, qui referait un
+   second ajustement par-dessus celui déjà calculé. */
+.recueil-vignette-pan img {
+  position: absolute;
+  pointer-events: none;
 }
 
 .recueil-cadrage-boutons {
