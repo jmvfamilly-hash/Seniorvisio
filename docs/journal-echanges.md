@@ -865,3 +865,21 @@ et à la conversion geste → panX/panY ; rafraîchi aussi au chargement de
 chaque nouvelle photo et au changement de proportion de bande). Vérifié par
 CI : PWA (`validation`, commit `d58dffd`) : déploiement `seniorvisio-test`,
 run `50328542773`.
+
+**Correction du même jour : ce correctif réglait la proportion, pas le bon
+principe** — l'utilisateur a précisé que le cadre devait représenter l'écran
+de Jean lui-même (toujours la proportion de sa bande utile, qu'on soit
+zoomé ou non) et montrer DEDANS exactement ce qu'il voit, plutôt que
+montrer la photo entière avec un petit rectangle de zoom dessus. Repensé en
+conséquence : la vignette (`.recueil-vignette-pan`) porte maintenant
+elle-même la bordure pointillée jaune/verte (l'ancien `.recueil-viewport`,
+supprimé) et garde toujours la proportion de la bande ; c'est la photo
+dedans qui est mise à l'échelle et déplacée en JS (`renderCadrage`,
+`tailleAjustéeDansVignette`) pour reproduire exactement l'ajustement
+(`ContentScale.Fit`) puis le zoom/pan de
+`VisionneusePhotos.appliquerCadrage` côté Android — le même calcul posé des
+deux côtés. Le geste de pointage est corrigé en conséquence (on retrouve le
+point visé dans la photo en inversant ce calcul, la boîte montrant
+désormais la portion déjà zoomée et non la photo entière). Vérifié par CI :
+PWA (`validation`, commit `5a02c9e`) : déploiement `seniorvisio-test`, run
+`50331560077`, succès — `https://seniorvisio-test.web.app`.
