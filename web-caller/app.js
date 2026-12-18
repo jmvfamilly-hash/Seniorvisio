@@ -3771,6 +3771,10 @@ engine.onRecueilBandeAspectRatio((ratio) => {
   if (els.recueilVignettePan) {
     els.recueilVignettePan.style.setProperty("--recueil-bande-ratio", ratio);
   }
+  // La boîte change de forme : le rectangle de la photo dedans (voir
+  // rectanglePhotoDansVignette) et donc la position du cadre jaune en
+  // dépendent directement.
+  renderCadrage();
 });
 
 function reinitialiserCadrage() {
@@ -3873,6 +3877,38 @@ if (els.recueilFilmstrip) {
   });
 }
 
+/**
+ * Le rectangle de la photo DANS la vignette — en fractions de la boîte.
+ *
+ * ═══ POURQUOI PAS TOUTE LA BOÎTE ═══
+ *
+ * La boîte a la proportion de la bande chez Jean (--recueil-bande-ratio),
+ * l'image dedans est en object-fit: contain : dès que la photo n'a pas
+ * exactement cette proportion, elle laisse des bandes noires de part et
+ * d'autre À L'INTÉRIEUR de la boîte, exactement comme chez Jean. Mais
+ * panX/panY (voir Cadrage, VisionneusePhotos.appliquerCadrage côté Android)
+ * sont normalisés DANS LA PHOTO, pas dans la boîte qui la contient — sans
+ * cette conversion, poser le doigt dans une bande noire visait un point hors
+ * de la photo, et le cadre jaune affiché ici ne correspondait à rien de ce
+ * que montrait réellement la tablette.
+ *
+ * null tant que l'image n'a pas encore ses dimensions naturelles (avant son
+ * événement load) : l'appelant retombe alors sur la boîte entière, repère
+ * imparfait mais pas pire qu'avant cette correction.
+ */
+function rectanglePhotoDansVignette() {
+  const zone = els.recueilVignettePan;
+  const img = els.recueilVignettePanImg;
+  if (!zone || !img || !img.naturalWidth || !img.naturalHeight) return null;
+  const rect = zone.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const ratioBoite = rect.width / rect.height;
+  const ratioPhoto = img.naturalWidth / img.naturalHeight;
+  const largeur = ratioPhoto > ratioBoite ? 1 : ratioPhoto / ratioBoite;
+  const hauteur = ratioPhoto > ratioBoite ? ratioBoite / ratioPhoto : 1;
+  return { gauche: (1 - largeur) / 2, haut: (1 - hauteur) / 2, largeur, hauteur };
+}
+
 /** Le rectangle en pointillés sur la vignette : ce que la tablette montre. */
 function renderCadrage() {
   if (els.recueilVignettePanImg) {
@@ -3881,17 +3917,25 @@ function renderCadrage() {
     els.recueilVignettePanImg.src = élément ? élément.source : "";
   }
   if (els.recueilViewport) {
+    const photo = rectanglePhotoDansVignette() || { gauche: 0, haut: 0, largeur: 1, hauteur: 1 };
     const fraction = Math.min(1, 1 / cadrageZoom);
     const gauche = Math.min(Math.max(cadragePanX - fraction / 2, 0), 1 - fraction);
     const haut = Math.min(Math.max(cadragePanY - fraction / 2, 0), 1 - fraction);
-    els.recueilViewport.style.left = `${gauche * 100}%`;
-    els.recueilViewport.style.top = `${haut * 100}%`;
-    els.recueilViewport.style.width = `${fraction * 100}%`;
-    els.recueilViewport.style.height = `${fraction * 100}%`;
+    els.recueilViewport.style.left = `${(photo.gauche + gauche * photo.largeur) * 100}%`;
+    els.recueilViewport.style.top = `${(photo.haut + haut * photo.hauteur) * 100}%`;
+    els.recueilViewport.style.width = `${fraction * photo.largeur * 100}%`;
+    els.recueilViewport.style.height = `${fraction * photo.hauteur * 100}%`;
   }
   if (els.recueilLoupe) els.recueilLoupe.classList.toggle("actif", cadrageLoupe);
   renderPointsParticuliers();
   renderFilmstrip();
+}
+
+// L'image n'a ses dimensions naturelles qu'une fois chargée : sans ce
+// rafraîchissement, le cadre pointillé resterait un temps calé sur la
+// proportion de la PRÉCÉDENTE photo du recueil après un changement de rang.
+if (els.recueilVignettePanImg) {
+  els.recueilVignettePanImg.addEventListener("load", renderCadrage);
 }
 
 on("recueilZoomMoins", "click", () => appliquerZoom(cadrageZoom - CADRAGE_ZOOM_PAS));
@@ -3923,8 +3967,19 @@ on("recueilAjouterPoint", "click", () => ajouterPointParticulier());
   const déplacer = (évt) => {
     const rect = zone.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    cadragePanX = Math.min(Math.max((évt.clientX - rect.left) / rect.width, 0), 1);
-    cadragePanY = Math.min(Math.max((évt.clientY - rect.top) / rect.height, 0), 1);
+    const xBoite = (évt.clientX - rect.left) / rect.width;
+    const yBoite = (évt.clientY - rect.top) / rect.height;
+    const photo = rectanglePhotoDansVignette();
+    if (photo && photo.largeur > 0 && photo.hauteur > 0) {
+      // Converti de « fraction de la boîte » (ce que le doigt touche) vers
+      // « fraction de la photo » (ce qu'attend la tablette) — voir
+      // rectanglePhotoDansVignette.
+      cadragePanX = Math.min(Math.max((xBoite - photo.gauche) / photo.largeur, 0), 1);
+      cadragePanY = Math.min(Math.max((yBoite - photo.haut) / photo.hauteur, 0), 1);
+    } else {
+      cadragePanX = Math.min(Math.max(xBoite, 0), 1);
+      cadragePanY = Math.min(Math.max(yBoite, 0), 1);
+    }
     renderCadrage();
     envoyerCadrageThrottlé();
   };
