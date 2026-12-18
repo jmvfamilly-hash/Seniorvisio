@@ -63,23 +63,29 @@ data class Cadrage(val zoom: Float, val panX: Float, val panY: Float, val loupe:
  * loupe n'est pas un mécanisme à part, juste ce même état, posé plus petit
  * et à un facteur fixe.
  */
+/**
+ * Faux sans avoir rien posé (vue pas encore mesurée, bornes pas encore
+ * connues) : l'appelant s'en sert pour ne jamais annoncer un cadrage comme
+ * appliqué quand il n'a en réalité pas pu l'être.
+ */
 private suspend fun appliquerCadrage(
     zoomableState: ZoomableState,
     zoom: Float,
     panX: Float,
     panY: Float,
     tailleVue: Size,
-) {
-    if (tailleVue == Size.Zero) return
+): Boolean {
+    if (tailleVue == Size.Zero) return false
     zoomableState.zoomTo(zoom.coerceAtLeast(1f))
     val bornes = zoomableState.transformedContentBounds
-    if (bornes.width <= 0f || bornes.height <= 0f) return
+    if (bornes.width <= 0f || bornes.height <= 0f) return false
     val pointActuel = Offset(
         bornes.left + panX * bornes.width,
         bornes.top + panY * bornes.height,
     )
     val centre = Offset(tailleVue.width / 2f, tailleVue.height / 2f)
     zoomableState.panBy(centre - pointActuel)
+    return true
 }
 
 /**
@@ -235,8 +241,9 @@ fun VisionneusePhotos(
         LaunchedEffect(cadrage?.zoom, cadrage?.panX, cadrage?.panY, page == état.settledPage, tailleVue) {
             val consigne = cadrage ?: return@LaunchedEffect
             if (page != état.settledPage) return@LaunchedEffect
-            appliquerCadrage(étatZoom.zoomableState, consigne.zoom, consigne.panX, consigne.panY, tailleVue)
-            rappelAppliqué(consigne)
+            if (appliquerCadrage(étatZoom.zoomableState, consigne.zoom, consigne.panX, consigne.panY, tailleVue)) {
+                rappelAppliqué(consigne)
+            }
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
