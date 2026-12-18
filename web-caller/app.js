@@ -601,6 +601,7 @@ const els = {
   recueilFermer: el("recueilFermer"),
   recueilCadrage: el("recueilCadrage"),
   recueilVignettePan: el("recueilVignettePan"),
+  recueilCadre: el("recueilCadre"),
   recueilVignettePanImg: el("recueilVignettePanImg"),
   recueilZoomMoins: el("recueilZoomMoins"),
   recueilZoomPlus: el("recueilZoomPlus"),
@@ -3750,8 +3751,8 @@ function cadrageProche(a, b) {
 }
 
 function majIndicateurCadrageAppliqué() {
-  if (!els.recueilVignettePan) return;
-  els.recueilVignettePan.classList.toggle(
+  if (!els.recueilCadre) return;
+  els.recueilCadre.classList.toggle(
     "appliqué",
     cadrageProche(dernierCadrageEnvoyé, dernierCadrageAppliqué),
   );
@@ -3762,16 +3763,14 @@ engine.onCadrageApplique((zoom, panX, panY) => {
   majIndicateurCadrageAppliqué();
 });
 
-// Proportion réelle de la bande de photos chez Jean (voir
-// publierProportionRecueil côté Android) : remplace le 4/3 par défaut dès
-// qu'elle est connue, pour que le cadre pointillé ait la même forme que ce
-// que Jean voit vraiment.
+// La forme réelle de la bande de photos chez Jean (voir
+// publierProportionRecueil côté Android) : 4/3 n'est qu'un repère avant la
+// toute première mesure. Lue en JS (et non posée en CSS sur le panneau
+// entier — voir ajusterCadre, renderCadrage) : c'est #recueilCadre, DEDANS,
+// qui prend cette forme, jamais le panneau lui-même.
+let dernierRatioBandeConnu = 4 / 3;
 engine.onRecueilBandeAspectRatio((ratio) => {
-  if (els.recueilVignettePan) {
-    els.recueilVignettePan.style.setProperty("--recueil-bande-ratio", ratio);
-  }
-  // La boîte change de forme : la mise à l'échelle de la photo dedans (voir
-  // tailleAjustéeDansVignette, renderCadrage) en dépend directement.
+  dernierRatioBandeConnu = ratio;
   renderCadrage();
 });
 
@@ -3876,23 +3875,47 @@ if (els.recueilFilmstrip) {
 }
 
 /**
- * La taille, en fractions de la boîte, qu'occupe la photo à zoom 1 — avant
- * tout zoom, exactement l'équivalent de l'object-fit: contain du CSS.
+ * Centre #recueilCadre dans le panneau (.recueil-vignette-pan), à la
+ * proportion réelle de la bande chez Jean — letterboxé si cette proportion
+ * diffère de celle, FIXE, du panneau (voir le commentaire CSS de
+ * .recueil-vignette-pan). Même calcul que tailleAjustéeDansVignette, un
+ * niveau au-dessus : là, la photo dans son cadre ; ici, le cadre dans son
+ * panneau.
+ */
+function ajusterCadre() {
+  const panneau = els.recueilVignettePan;
+  const cadre = els.recueilCadre;
+  if (!panneau || !cadre) return;
+  const rect = panneau.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const ratioPanneau = rect.width / rect.height;
+  const ratioBande = dernierRatioBandeConnu;
+  const largeur = ratioBande > ratioPanneau ? 1 : ratioBande / ratioPanneau;
+  const hauteur = ratioBande > ratioPanneau ? ratioPanneau / ratioBande : 1;
+  cadre.style.left = `${((1 - largeur) / 2) * 100}%`;
+  cadre.style.top = `${((1 - hauteur) / 2) * 100}%`;
+  cadre.style.width = `${largeur * 100}%`;
+  cadre.style.height = `${hauteur * 100}%`;
+}
+
+/**
+ * La taille, en fractions de #recueilCadre, qu'occupe la photo à zoom 1 —
+ * avant tout zoom, exactement l'équivalent de l'object-fit: contain du CSS.
  *
  * ═══ À QUOI ÇA SERT ENCORE, MAINTENANT QUE L'IMAGE EST POSITIONNÉE EN JS ═══
  *
- * La boîte (.recueil-vignette-pan) EST le cadre : elle garde toujours la
- * proportion de la bande chez Jean (--recueil-bande-ratio), qu'on soit
- * zoomé ou non — voir renderCadrage. Ce que cette fonction donne, c'est le
- * facteur d'échelle de référence (largeur/hauteur à zoom 1) dont part le
- * zoom demandé, en fractions de LA BOÎTE : la seule inconnue qui dépend de
- * la forme de la photo plutôt que du cadrage en cours.
+ * #recueilCadre EST l'écran de Jean : il garde toujours la proportion de
+ * sa bande (voir ajusterCadre), qu'on soit zoomé ou non — voir
+ * renderCadrage. Ce que cette fonction donne, c'est le facteur d'échelle de
+ * référence (largeur/hauteur à zoom 1) dont part le zoom demandé, en
+ * fractions DU CADRE : la seule inconnue qui dépend de la forme de la photo
+ * plutôt que du cadrage en cours.
  *
  * null tant que l'image n'a pas encore ses dimensions naturelles (avant son
- * événement load) : les appelants retombent alors sur la boîte entière.
+ * événement load) : les appelants retombent alors sur le cadre entier.
  */
 function tailleAjustéeDansVignette() {
-  const zone = els.recueilVignettePan;
+  const zone = els.recueilCadre;
   const img = els.recueilVignettePanImg;
   if (!zone || !img || !img.naturalWidth || !img.naturalHeight) return null;
   const rect = zone.getBoundingClientRect();
@@ -3905,19 +3928,22 @@ function tailleAjustéeDansVignette() {
 }
 
 /**
- * Positionne l'image dans la boîte pour qu'elle montre EXACTEMENT ce que
- * Jean a sous les yeux — pas un repère approximatif.
+ * Positionne le cadre dans le panneau, puis l'image dans le cadre, pour
+ * qu'il montre EXACTEMENT ce que Jean a sous les yeux — pas un repère
+ * approximatif.
  *
- * ═══ LA BOÎTE EST L'ÉCRAN, PAS UN CADRE DEDANS ═══
+ * ═══ LE CADRE EST L'ÉCRAN, PAS UN REPÈRE DESSUS ═══
  *
  * Avant cette version, la vignette montrait la photo entière, et un petit
  * rectangle pointillé À L'INTÉRIEUR indiquait où le proche zoomait —
  * l'inverse de ce qui est utile : ce qu'on veut voir, c'est ce que Jean voit
  * EN GRAND, pas une mignature de la photo entière avec une case cochée
- * dessus. La boîte garde donc toujours la même forme (celle de la bande
- * chez Jean, --recueil-bande-ratio) quel que soit le zoom, et c'est la
- * photo DEDANS qui est mise à l'échelle et déplacée pour occuper
- * exactement ce que le cadre (jaune ou vert) représente.
+ * dessus. #recueilCadre garde donc toujours la même forme (celle de la
+ * bande chez Jean) quel que soit le zoom, et c'est la photo DEDANS qui est
+ * mise à l'échelle et déplacée pour occuper exactement ce que le cadre
+ * (jaune ou vert) représente — lui-même centré dans un panneau de forme
+ * FIXE (voir ajusterCadre), pour qu'une bande très large chez Jean ne
+ * réduise pas tout le contrôle à une bande minuscule.
  *
  * ═══ LE CALCUL, ET POURQUOI IL REPRODUIT appliquerCadrage CÔTÉ ANDROID ═══
  *
@@ -3925,7 +3951,7 @@ function tailleAjustéeDansVignette() {
  * après ajustement (ContentScale.Fit) puis zoom : exactement
  * largeurAjustée/hauteurAjustée ci-dessous, multipliées par cadrageZoom. Le
  * point à (panX, panY) DANS CETTE PHOTO se retrouve ensuite centré dans la
- * vue (panBy) — donc son coin haut-gauche est décalé de moitié-boîte moins
+ * vue (panBy) — donc son coin haut-gauche est décalé de moitié-cadre moins
  * panX/panY fois sa taille. Les deux calculs sont le même, posé une fois ici
  * et une fois côté Kotlin : sans ça, le cadre montrerait autre chose que ce
  * que la tablette affiche réellement.
@@ -3936,6 +3962,7 @@ function renderCadrage() {
     const élément = courant && courant.prêts[recueilRang];
     els.recueilVignettePanImg.src = élément ? élément.source : "";
   }
+  ajusterCadre();
   if (els.recueilVignettePanImg) {
     const taille = tailleAjustéeDansVignette();
     if (taille && taille.largeur > 0 && taille.hauteur > 0) {
@@ -3984,7 +4011,7 @@ on("recueilAjouterPoint", "click", () => ajouterPointParticulier());
  * continue d'être suivi plutôt que de couper le geste en plein milieu.
  */
 (function brancherVignettePan() {
-  const zone = els.recueilVignettePan;
+  const zone = els.recueilCadre;
   if (!zone) return;
   let actif = false;
   const déplacer = (évt) => {

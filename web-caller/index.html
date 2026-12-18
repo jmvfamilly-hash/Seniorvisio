@@ -301,14 +301,23 @@
                Jean en pleine qualité (voir VisionneusePhotos côté Android) —
                rien de tout ça n'agit sur l'aperçu local.
 
-               La vignette EST l'écran de Jean (même proportion, bordure
-               jaune/verte selon la confirmation) : la photo dedans est
-               mise à l'échelle et déplacée en JS pour montrer exactement
-               ce qu'il voit, jamais la photo entière avec un repère dessus.
+               DEUX boîtes, pas une :
+               - .recueil-vignette-pan : le panneau, forme FIXE (ne dépend
+                 jamais de la bande chez Jean) — sans ça, une bande très
+                 large chez Jean (tablette en paysage) écraserait tout le
+                 contrôle en une bande minuscule.
+               - #recueilCadre, dedans : L'ÉCRAN DE JEAN. Toujours la
+                 proportion de sa bande (centré, letterboxé si besoin dans
+                 le panneau ci-dessus), bordure jaune/verte selon la
+                 confirmation. La photo à l'intérieur est mise à l'échelle
+                 et déplacée en JS pour montrer exactement ce qu'il voit,
+                 jamais la photo entière avec un repère dessus.
                Voir docs/architecture-zoom-pan-recueil.md. -->
           <div class="recueil-cadrage" id="recueilCadrage">
             <div class="recueil-vignette-pan" id="recueilVignettePan">
-              <img id="recueilVignettePanImg" alt="">
+              <div class="recueil-cadre" id="recueilCadre">
+                <img id="recueilVignettePanImg" alt="">
+              </div>
             </div>
             <div class="recueil-cadrage-boutons">
               <button id="recueilZoomMoins" class="secondary" title="Moins de zoom" aria-label="Moins de zoom">−</button>
