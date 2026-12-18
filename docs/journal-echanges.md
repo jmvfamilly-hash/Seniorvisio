@@ -883,3 +883,30 @@ point visé dans la photo en inversant ce calcul, la boîte montrant
 désormais la portion déjà zoomée et non la photo entière). Vérifié par CI :
 PWA (`validation`, commit `5a02c9e`) : déploiement `seniorvisio-test`, run
 `50331560077`, succès — `https://seniorvisio-test.web.app`.
+
+**Encore corrigé le 18/12, croquis à l'appui : « Pas du tout ce qui vient
+d'être fait »** — le correctif précédent forçait TOUTE la vignette PWA
+(`.recueil-vignette-pan`) à prendre la proportion de la bande chez Jean.
+L'utilisateur a envoyé un croquis à la main (photo prise de travers,
+remise d'aplomb par rotation pour la lire) montrant une structure à DEUX
+niveaux, pas une : un panneau externe de forme stable (portrait), et
+DEDANS, un rectangle pointillé plus petit, lui à la proportion de la
+bande chez Jean, avec de la marge au-dessus/en dessous. Cause du
+malentendu : une tablette tenue en paysage donne une bande de consultation
+très large (largeur d'écran, fraction seulement de la hauteur) — y caler
+tout le panneau l'aurait réduit à une bande minuscule, inutilisable au
+doigt, pas du tout le panneau confortable du croquis.
+
+Corrigé en PWA seulement, ajout d'un niveau intermédiaire : `.recueil-
+vignette-pan` redevient une forme FIXE (3/4, jamais liée à la bande chez
+Jean) ; un nouvel élément, `#recueilCadre`, DEDANS, prend lui exactement
+la proportion de la bande (fonction `ajusterCadre()`, même calcul de
+« contain » que `tailleAjustéeDansVignette`, un niveau au-dessus),
+centré et letterboxé si sa forme diffère de celle du panneau. C'est
+`#recueilCadre` qui devient l'écran de Jean : bordure pointillée
+jaune/verte, et la photo dedans mise à l'échelle/déplacée (inchangé par
+rapport au correctif précédent, juste retargeté sur le cadre plutôt que
+sur tout le panneau). Le geste de pointage (`brancherVignettePan`) est
+retargeté de la même façon. Vérifié par CI : PWA (`validation`, commit
+`33ad14e`) : déploiement `seniorvisio-test`, run `50336185552`, succès —
+`https://seniorvisio-test.web.app`.
