@@ -845,3 +845,23 @@ normalement affiché, pas un reste fantôme comme le bandeau du dessus) —
 demandé à l'utilisateur une capture du moment précis où du texte transcrit
 s'affiche, pour éviter de deviner un correctif sur `view_home_zones.xml`,
 partagé par tout l'écran d'accueil.
+
+**Captures du 18/12 (6 photos appariées PWA/tablette), cadre jaune qui ne
+correspond pas à la réalité** : l'utilisateur a montré, photo par photo,
+que le rectangle pointillé de la vignette PWA ne correspond pas à ce que
+Jean voit vraiment — qu'il y ait du texte transcrit affiché ou non, donc
+indépendant du souci du voyant ci-dessus. Cause trouvée : `cadragePanX`/
+`cadragePanY` et le rectangle affiché étaient calculés en fraction de la
+**boîte vignette entière** (proportion de la bande chez Jean, posée via
+`--recueil-bande-ratio`), alors que la tablette (`VisionneusePhotos.
+appliquerCadrage`) les interprète en fraction de **la photo elle-même**,
+hors bandes de l'`object-fit: contain`/`ContentScale.Fit`. Dès que la photo
+n'a pas exactement la proportion de la bande — le cas courant — poser le
+doigt dans une bande vide de la vignette visait un point hors de la photo,
+et le cadre affiché ne représentait rien de réel. Corrigé côté PWA
+seulement (`rectanglePhotoDansVignette()` calcule le rectangle réellement
+occupé par la photo dans la boîte, sert de repère commun au tracé du cadre
+et à la conversion geste → panX/panY ; rafraîchi aussi au chargement de
+chaque nouvelle photo et au changement de proportion de bande). Vérifié par
+CI : PWA (`validation`, commit `d58dffd`) : déploiement `seniorvisio-test`,
+run `50328542773`.
