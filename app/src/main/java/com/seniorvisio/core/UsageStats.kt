@@ -380,8 +380,6 @@ object UsageStats {
     // famille — dans une colonne qu'on lit justement pour savoir lequel sert.
     const val GESTE_PHOTO_SUIVANTE_GLISSE = "photoSuivanteGlissement"
     const val GESTE_PHOTO_PRECEDENTE_GLISSE = "photoPrecedenteGlissement"
-    const val GESTE_RECUEIL_SUIVANT = "recueilSuivantBouton"
-    const val GESTE_RECUEIL_PRECEDENT = "recueilPrecedentBouton"
     const val GESTE_RECUEIL_SUIVANT_GLISSE = "recueilSuivantGlissement"
     const val GESTE_RECUEIL_PRECEDENT_GLISSE = "recueilPrecedentGlissement"
     const val GESTE_SOMMEIL = "sommeil"

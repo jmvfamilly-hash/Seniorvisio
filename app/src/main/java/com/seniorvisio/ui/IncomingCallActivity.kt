@@ -910,67 +910,27 @@ class IncomingCallActivity : AppCompatActivity() {
         //
         // Cet écran ne décode plus rien. Coil tient un cache borné pour toute
         // l'application, et Telephoto ne lit que les tuiles visibles.
-        majBarreNavigationRecueil(état)
         publierPositionRecueil(état)
     }
 
     /**
-     * Montre ou cache les boutons de Jean, et grise celui qui ne mène nulle part.
+     * Branche le glissement du pager sur le lecteur.
      *
-     * La barre n'existe que tant qu'il y a quelque chose à faire défiler : deux
-     * boutons posés sur la vidéo du proche, sans rien à commander, invitent à
-     * les toucher puis à les croire cassés.
-     *
-     * Grisé plutôt que masqué aux extrémités, pour la même raison que sur
-     * l'accueil : un bouton qui disparaît déplace son voisin, et la cible que
-     * Jean visait n'est plus là où il l'a vue.
-     */
-    private fun majBarreNavigationRecueil(état: LecteurRecueil.État) {
-        val barre = findViewById<View>(R.id.barreNavigationRecueil) ?: return
-        val précédent = findViewById<Button>(R.id.boutonRecueilPrecedent) ?: return
-        val suivant = findViewById<Button>(R.id.boutonRecueilSuivant) ?: return
-
-        val visible = état.fichiers.isNotEmpty() && état.total > 1
-        barre.visibility = if (visible) View.VISIBLE else View.GONE
-        if (!visible) return
-
-        val rang = état.position - 1
-        précédent.isEnabled = rang > 0
-        suivant.isEnabled = rang < état.total - 1
-        précédent.alpha = if (précédent.isEnabled) 1f else 0.4f
-        suivant.alpha = if (suivant.isEnabled) 1f else 0.4f
-    }
-
-    /**
-     * Branche les deux boutons et le glissement sur le lecteur.
+     * Jean n'a plus de boutons Précédente/Suivante (retirés le 18/12, à la
+     * demande de l'utilisateur, qui les trouvait de trop à côté de la place à
+     * récupérer sur cette bande) — il lui reste le glissement au doigt
+     * directement sur la photo, qui ne demandait déjà aucun branchement ici.
      *
      * ═══ LE LECTEUR IGNORE QUI COMMANDE, ET C'ÉTAIT PRÉVU ═══
      *
      * LecteurRecueil expose suivant() et précédent() sans savoir d'où vient
-     * l'ordre. C'est la couture posée dès l'origine pour ce moment précis (voir
-     * docs/architecture-recueils.md, § 5) : ajouter la main de Jean à côté de
-     * celle du proche n'a donc demandé aucune modification du lecteur.
-     *
-     * Les deux commandes cohabitent sans arbitrage particulier : la dernière
-     * reçue gagne, ce qui est le comportement naturel d'une conversation où
-     * l'un dit « reviens en arrière » pendant que l'autre avance.
+     * l'ordre — le proche garde sa main depuis le PWA exactement comme avant.
      *
      * La position part ensuite vers le PWA (voir publierPositionRecueil) : sans
      * ça, le proche commenterait la photo précédente sans comprendre pourquoi
      * Jean ne suit pas.
      */
     private fun brancherNavigationRecueil() {
-        val précédent = findViewById<Button>(R.id.boutonRecueilPrecedent) ?: return
-        val suivant = findViewById<Button>(R.id.boutonRecueilSuivant) ?: return
-        précédent.setOnClickListener {
-            UsageStats.noteGeste(UsageStats.GESTE_RECUEIL_PRECEDENT)
-            déplacerRecueil(-1)
-        }
-        suivant.setOnClickListener {
-            UsageStats.noteGeste(UsageStats.GESTE_RECUEIL_SUIVANT)
-            déplacerRecueil(+1)
-        }
-
         // ═══ LE GLISSEMENT VIENT DU PAGER, PLUS DE NOUS ═══
         //
         // Il était détecté à la main sur la vue de la photo. C'est la
@@ -996,21 +956,6 @@ class IncomingCallActivity : AppCompatActivity() {
                 },
             )
         }
-    }
-
-    /**
-     * Un cran, demandé par Jean.
-     *
-     * Ne publie rien ici : suivant() et précédent() ne renvoient pas d'état,
-     * l'affichage étant asynchrone — une photo se décode hors du fil principal.
-     * La position part donc depuis afficherRecueil, qui est le rappel
-     * d'affichage et le seul endroit où l'état est réellement connu. Publier
-     * ici aurait annoncé au proche une photo que Jean ne voit pas encore.
-     */
-    private fun déplacerRecueil(pas: Int) {
-        val lecteur = lecteurRecueil ?: return
-        CallTrace.record("APPEL recueil main", "Jean demande la ${if (pas > 0) "suivante" else "précédente"}")
-        if (pas > 0) lecteur.suivant() else lecteur.précédent()
     }
 
     /**
@@ -1085,16 +1030,17 @@ class IncomingCallActivity : AppCompatActivity() {
      * pourquoi.
      *
      * EN BAS, topOfVisibleTextZones() rend null tant qu'AUCUNE transcription
-     * n'est affichée, et le repli valait alors toute la hauteur de l'écran. Au
-     * début d'un appel, avant le premier mot prononcé, la bande couvrait donc
-     * aussi la barre de navigation et les boutons du bas.
+     * n'est affichée, et le repli valait alors toute la hauteur de l'écran.
      *
-     * Les deux bornes sont désormais des vues, et non des fractions : sous le
-     * contenu de la bande d'information (voir
-     * HomeZonesController.basDuContenuInfo), au-dessus de la barre de
-     * navigation. La transcription, quand elle apparaît, remonte la borne
-     * basse — la bande se réduit d'elle-même pour lui laisser la place, ce qui
-     * est bien le comportement voulu.
+     * Les deux bornes sont des vues, et non des fractions : sous le contenu
+     * de la bande d'information (voir HomeZonesController.basDuContenuInfo),
+     * au-dessus de la première zone de texte affichée. La transcription,
+     * quand elle apparaît, remonte la borne basse — la bande se réduit
+     * d'elle-même pour lui laisser la place, ce qui est bien le comportement
+     * voulu. Plus de barre de navigation à soustraire ici depuis que les
+     * boutons Précédente/Suivante de Jean ont été retirés (voir
+     * brancherNavigationRecueil) : le glissement du pager reste son seul
+     * moyen de faire défiler lui-même.
      *
      * UNE SEULE FONCTION POUR LES DEUX. Il y en avait deux, presque
      * identiques, l'une pour les titres et l'autre pour les photos. Elles ont
@@ -1105,15 +1051,7 @@ class IncomingCallActivity : AppCompatActivity() {
         if (root.height == 0) return null
 
         val haut = zones.basDuContenuInfo()
-
-        val barre = findViewById<View>(R.id.barreNavigationRecueil)
-        val basBarre = if (barre != null && barre.visibility == View.VISIBLE && barre.height > 0) {
-            barre.top
-        } else {
-            root.height
-        }
-        val basTexte = zones.topOfVisibleTextZones() ?: root.height
-        val bas = minOf(basBarre, basTexte)
+        val bas = zones.topOfVisibleTextZones() ?: root.height
 
         // Un plancher, pour le cas où les bornes se croiseraient — une
         // transcription haute et une bande d'information épaisse peuvent, sur

@@ -493,11 +493,25 @@ class HomeZonesController(
      * offsetDescendantRectToMyCoords plutôt qu'une somme de .top : la bande
      * d'information est imbriquée différemment selon l'écran, et un calcul qui
      * suppose la profondeur casse le jour où quelqu'un ajoute un conteneur.
+     *
+     * ═══ isShown, ET NON .visibility ═══
+     *
+     * .visibility ne lit que la vue elle-même : zoneInfo passe en INVISIBLE
+     * pendant un appel (voir setBackground plus haut), mais textClockDate,
+     * elle, n'a jamais sa propre visibilité touchée — elle reste VISIBLE à
+     * ses propres yeux, posée et mesurée normalement (INVISIBLE, contrairement
+     * à GONE, continue de mesurer ses enfants). .visibility renvoyait donc
+     * VISIBLE et une hauteur bien réelle pour une horloge qu'on ne voit plus
+     * du tout, et la bande de consultation d'un recueil perdait pour rien la
+     * hauteur d'une ligne d'horloge en haut de l'écran — exactement l'écart
+     * entre « ce bandeau blanc ne sert à rien » (retour utilisateur du 18/12)
+     * et ce que cette fonction croyait calculer au plus juste. isShown vérifie
+     * toute la chaîne de parents, pas seulement la vue elle-même.
      */
     fun basDuContenuInfo(): Int {
         val racine = root as? ViewGroup ?: return 0
         fun basDe(vue: View): Int {
-            if (vue.visibility != View.VISIBLE || vue.height == 0) return 0
+            if (!vue.isShown || vue.height == 0) return 0
             val r = Rect(0, 0, vue.width, vue.height)
             racine.offsetDescendantRectToMyCoords(vue, r)
             return r.bottom
