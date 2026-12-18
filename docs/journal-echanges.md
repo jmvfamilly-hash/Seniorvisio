@@ -804,3 +804,19 @@ PWA (`validation`, commit `974b1c3`) : déploiement `seniorvisio-test`, run
 pendant un appel) si les bandes noires ont disparu ou réduit maintenant que
 le cadre PWA a la bonne proportion ; sinon revenir sur le calcul de bande
 Android (`bandeDeConsultation`) avec cette nouvelle information.
+
+**Alerte du 14/12 (faux positif)** : l'utilisateur a signalé que le cadre
+jaune ne faisait plus bouger l'image chez Jean après ce déploiement.
+Relecture complète du correctif (listeners Firestore, noms de champs,
+`appliquerBande`, `VisionneusePhotos`) sans trouver de cause qui
+expliquerait un blocage total — une seule vraie faille trouvée au passage :
+`appliquerCadrage` pouvait renvoyer sans avoir rien posé (vue pas encore
+mesurée) et le cadre était quand même annoncé confirmé (vert) côté PWA.
+Corrigée (`appliquerCadrage` renvoie maintenant un booléen, l'écho n'est
+envoyé que s'il a réellement posé le cadrage) et vérifiée par CI : Android
+(`claude/android-apk-debug-build-d3zwgj`, commit `f576432`) : build
+validation `val153`, run `50321363438`, succès —
+`https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-50321363438/seniorvisio-validation-val153.apk`.
+L'utilisateur a ensuite confirmé que le souci initial venait de sa propre
+manipulation (« j'ai compris la logique, ça fonctionne ») — pas une
+régression du correctif de proportion/confirmation lui-même.
