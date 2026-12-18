@@ -820,3 +820,28 @@ validation `val153`, run `50321363438`, succès —
 L'utilisateur a ensuite confirmé que le souci initial venait de sa propre
 manipulation (« j'ai compris la logique, ça fonctionne ») — pas une
 régression du correctif de proportion/confirmation lui-même.
+
+**Nouvelle capture du 18/12, bandeau blanc confirmé** : la capture montrait
+toujours un bandeau blanc inutilisé en haut, et l'utilisateur a demandé en
+plus le retrait des boutons Précédente/Suivante de Jean. Cause du bandeau
+trouvée : `HomeZonesController.basDuContenuInfo()` comparait `.visibility`
+(qui ne lit que la vue elle-même) plutôt que `isShown` (toute la chaîne de
+parents) — `zoneInfo` passe en INVISIBLE pendant un appel mais
+`textClockDate` n'a jamais sa propre visibilité touchée, donc la bande de
+consultation réservait quand même la hauteur d'une ligne d'horloge qu'on ne
+voit plus. Corrigé (`isShown`). Boutons Précédente/Suivante retirés
+(`barreNavigationRecueil` supprimée du layout et du code) à la demande
+explicite — le glissement au doigt sur la photo reste le seul moyen pour
+Jean de naviguer lui-même ; `bandeDeConsultation()` n'a donc plus à
+soustraire cette barre, ce qui récupère aussi l'espace qu'elle occupait en
+bas. Vérifié par CI : Android (`claude/android-apk-debug-build-d3zwgj`,
+commit `8571f1c`) : build validation `val154`, run `50323894727`, succès —
+`https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-50323894727/seniorvisio-validation-val154.apk`.
+
+**Reste ouvert** : une petite bande inutilisée « hauteur du voyant en
+direct » dans le bandeau de transcription, signalée dans le même message.
+Pas de cause aussi solide trouvée en lecture de code (le voyant est
+normalement affiché, pas un reste fantôme comme le bandeau du dessus) —
+demandé à l'utilisateur une capture du moment précis où du texte transcrit
+s'affiche, pour éviter de deviner un correctif sur `view_home_zones.xml`,
+partagé par tout l'écran d'accueil.
