@@ -171,9 +171,38 @@ class RollingCaptionZone(
             // Jamais de retour en haut : le texte ne fait que s'allonger, et
             // c'est au défilement d'amener la suite sous les yeux de Jean.
             trimTextAlreadyScrolledPast()
-            val maxScroll = (textView.height - scrollView.height).coerceAtLeast(0)
-            if (maxScroll > 0) scrollAnimator.scrollTo(maxScroll)
+            val target = targetScrollY()
+            if (target > 0) scrollAnimator.scrollTo(target)
         }
+    }
+
+    /**
+     * Où défiler pour montrer exactement les [visibleLines] dernières
+     * lignes — lu sur la mise en page RÉELLE (Layout.getLineTop), pas déduit
+     * de `textView.height / visibleLines`.
+     *
+     * Cette division suppose des lignes de hauteur UNIFORME. C'est faux dès
+     * qu'une ligne diffère des autres — par exemple celle qui porte le
+     * repère de silence, en police réduite (voir noteSilenceBefore,
+     * SILENCE_TEXT_SCALE) : seule sur sa ligne, elle est plus courte qu'une
+     * ligne de texte normal, et `textView.height` n'est alors plus un
+     * multiple exact de la hauteur d'une ligne « ordinaire ». Le point
+     * d'arrêt du défilement, calculé à partir de cette moyenne légèrement
+     * fausse, tombait au milieu d'une ligne plutôt qu'à sa limite — constaté
+     * en usage réel, de façon systématique à chaque silence une fois ce
+     * repère inséré dans le texte.
+     *
+     * getLineTop(line) rend la position exacte où une ligne commence, quelle
+     * que soit sa hauteur réelle : le haut de la fenêtre visible tombe donc
+     * TOUJOURS sur une limite de ligne, jamais en son milieu.
+     */
+    private fun targetScrollY(): Int {
+        val layout = textView.layout
+            ?: return (textView.height - scrollView.height).coerceAtLeast(0)
+        val lineCount = layout.lineCount
+        if (lineCount <= 0) return 0
+        val firstVisibleLine = (lineCount - visibleLines).coerceAtLeast(0)
+        return layout.getLineTop(firstVisibleLine).coerceAtLeast(0)
     }
 
     /**
@@ -341,8 +370,11 @@ class RollingCaptionZone(
      */
     fun pendingSeconds(): Float {
         if (maxScrollSpeedPxPerSec <= 0f) return 0f
-        val maxScroll = (textView.height - scrollView.height).coerceAtLeast(0)
-        val remaining = (maxScroll - scrollView.scrollY).coerceAtLeast(0)
+        // Même calcul que targetScrollY (voir ce commentaire) : la cible du
+        // défilement est une limite de ligne réelle, pas une moyenne déduite
+        // de la hauteur totale — sans quoi un silence pouvait aussi fausser
+        // le retard annoncé à l'appelant, pas seulement ce qui s'affiche.
+        val remaining = (targetScrollY() - scrollView.scrollY).coerceAtLeast(0)
         return remaining / maxScrollSpeedPxPerSec
     }
 
