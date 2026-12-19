@@ -137,11 +137,16 @@
             android:scrollbars="none"
             android:fillViewport="true">
 
+            <!-- top|center_horizontal, pas center : voir RollingCaptionZone,
+                 qui réaffirme ce réglage à chaque submit() — sinon le
+                 ScrollView fillViewport centrerait verticalement un texte
+                 encore plus court que la zone, et la fin du texte le plus
+                 récent pourrait déborder sous la fenêtre visible. -->
             <TextView
                 android:id="@+id/textRoomCaption"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:gravity="center"
+                android:gravity="top|center_horizontal"
                 android:textStyle="bold"
                 android:textSize="@dimen/caption_text_size_default"
                 android:text="" />
@@ -270,11 +275,16 @@
             android:scrollbars="none"
             android:fillViewport="true">
 
+            <!-- top|center_horizontal, pas center : cette zone sert aussi à
+                 afficherTexteFixe (mot public, qui lui VEUT un centrage
+                 vertical) — voir RollingCaptionZone, qui pose le bon gravity
+                 à chaque appel plutôt que de laisser celui-ci, par défaut
+                 avant toute écriture. -->
             <TextView
                 android:id="@+id/textCallCaption"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:gravity="center"
+                android:gravity="top|center_horizontal"
                 android:textStyle="bold"
                 android:textSize="@dimen/caption_text_size_default"
                 android:text="" />

@@ -10,6 +10,7 @@ import android.text.Spanned
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.ScrollView
 import android.widget.TextView
@@ -141,6 +142,24 @@ class RollingCaptionZone(
             pending = ""
         }
 
+        // ═══ TOUJOURS ANCRÉ EN HAUT, JAMAIS CENTRÉ VERTICALEMENT ═══
+        //
+        // afficherTexteFixe (même TextView, voir zoneFor/HomeZonesController —
+        // CALL et PUBLIC se partagent cette zone) centre le texte à dessein
+        // quand il est court. Mais le ScrollView qui l'héberge est en
+        // fillViewport : tant que committed+pending tient dans MOINS que la
+        // hauteur de la zone (typiquement juste après un trimTextAlreadyScrolledPast,
+        // ou en tout début d'appel), la TextView est étirée à la hauteur de la
+        // zone et un gravity centré la repousse vers le bas — scrollTo(0) ne
+        // montre alors plus le haut du texte mais du vide, et la ligne du bas
+        // déborde hors de la fenêtre visible. Constaté en usage réel (une
+        // phrase à cheval sur 3 lignes dans une zone réglée sur 2, la
+        // dernière invisible, de façon intermittente selon ce qui tenait
+        // encore dans le tampon à cet instant précis). Réaffirmé à chaque
+        // appel plutôt qu'une fois pour toutes : rien d'autre ne doit avoir à
+        // se souvenir de remettre ce réglage d'aplomb après un mot public.
+        textView.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+
         textView.alpha = 1f
         textView.text = styledText()
         reveal()
@@ -178,6 +197,12 @@ class RollingCaptionZone(
         committed = texte
         pending = ""
         lastTextAtMs = 0L
+        // Centré, contrairement à submit() : c'est précisément ce qui évite
+        // qu'un mot public court ne reste collé en haut avec du vide en
+        // dessous (voir le commentaire de classe). Réaffirmé ici plutôt que
+        // laissé tel quel : un appel à submit() a pu passer par cette même
+        // TextView juste avant et l'avoir remis en haut.
+        textView.gravity = Gravity.CENTER
         textView.alpha = 1f
         textView.text = texte
         scrollAnimator.jumpTo(0)
