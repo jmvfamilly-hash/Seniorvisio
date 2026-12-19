@@ -910,3 +910,46 @@ sur tout le panneau). Le geste de pointage (`brancherVignettePan`) est
 retargeté de la même façon. Vérifié par CI : PWA (`validation`, commit
 `33ad14e`) : déploiement `seniorvisio-test`, run `50336185552`, succès —
 `https://seniorvisio-test.web.app`.
+
+## 18-19/12 : pourquoi la transcription d'appel est moins bonne qu'une dictée — plan de transcription côté PWA
+
+**Question de départ** : pourquoi la dictée (prompt vers Claude Code) n'a
+jamais d'erreur alors que la transcription d'appel en a beaucoup ? Réponse
+en deux temps — d'abord un malentendu (l'utilisateur parlait de la voix de
+*l'aidant*, pas de la pièce chez Jean), puis le vrai diagnostic : côté
+appel, la tablette transcrit une **piste audio WebRTC** — voix après
+capture micro du navigateur, annulation d'écho/suppression de
+bruit/contrôle de gain auto (pensés pour l'oreille, pas pour un moteur de
+transcription), encodage Opus bas débit, transmission réseau — alors
+qu'une dictée part d'un micro proche sans ce pipeline. Demande résultante :
+transcrire côté PWA, sur un flux dédié non dégradé, et n'envoyer à la
+tablette que le texte (même logique d'affichage, `RollingCaptionZone`
+inchangé).
+
+**Attention, piège déjà rencontré** : `AssemblyAiRealtimeTranscriber.kt`
+documentait qu'une tentative de transcription côté navigateur avait déjà
+été essayée et abandonnée — API `SpeechRecognition` absente sur Safari/iOS,
+et micro accaparé par l'appel WebRTC lui-même sur Android/Chrome. Ce
+nouveau plan n'utilise PAS cette API : un second flux `getUserMedia` dédié
+(son brut lu nous-mêmes, streamé vers Gladia/AssemblyAI — les mêmes
+moteurs déjà en place), pas une reconnaissance embarquée du navigateur.
+
+**Vérifié en pratique avant d'écrire la doc** (deux prototypes jetables,
+supprimés après test, voir commits `759fcbe`/`5a53b50`/`bf19ae8` sur
+`validation`) : deux flux `getUserMedia` simultanés, contraintes
+`echoCancellation`/`noiseSuppression`/`autoGainControl` honorées (sauf les
+deux dernières sous Safari, simplement non exposées par `getSettings()` —
+pas un échec, confirmé par la doc MDN), **et surtout** : testé PENDANT un
+vrai appel WebRTC en cours, sur iPad ET sur Android — son réel détecté sur
+le second flux dans les deux cas, piste audio de l'appel intacte avant/après.
+Le risque historique (micro accaparé) ne se reproduit pas avec cette
+approche, sur aucune des deux plateformes.
+
+**Doc d'architecture écrite** : `docs/architecture-transcription-pwa.md` —
+jeton/session minté côté tablette (clé jamais exposée au PWA, même rôle
+décisionnaire qu'aujourd'hui pour le moteur payant), nouveaux champs
+Firestore (jeton, puis texte provisoire/final), tablette qui relaie
+directement vers `HomeZonesController.submitTranscription` sans toucher à
+l'affichage, ancien chemin désactivé pour cette source une fois validé
+(sinon double facturation). **Pas encore codé** — doc confirmée avant code,
+comme prévu par la règle du projet.
