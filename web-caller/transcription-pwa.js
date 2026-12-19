@@ -258,9 +258,16 @@ registerProcessor("transcription-pwa-processor", TranscriptionPwaProcessor);
       // WebSocket (contrairement à OkHttp côté tablette) : le jeton part en
       // paramètre d'URL, comme le prévoit la documentation AssemblyAI
       // (temporary-tokens).
+      //
+      // end_of_turn_confidence_threshold/min_turn_silence/max_turn_silence :
+      // mêmes valeurs et même raisonnement que
+      // AssemblyAiRealtimeTranscriber.kt côté tablette (une voix âgée ou un
+      // proche qui parle lentement ne doit pas se faire couper un mot encore
+      // en cours de reconnaissance sur une simple pause).
       return "wss://streaming.assemblyai.com/v3/ws?sample_rate=" + FREQUENCE_CIBLE_HZ +
-        "&encoding=pcm_s16le&speech_model=universal-streaming-multilingual&token=" +
-        encodeURIComponent(session.valeur);
+        "&encoding=pcm_s16le&speech_model=universal-streaming-multilingual" +
+        "&end_of_turn_confidence_threshold=1&min_turn_silence=1000&max_turn_silence=2000" +
+        "&token=" + encodeURIComponent(session.valeur);
     }
     return null;
   }
