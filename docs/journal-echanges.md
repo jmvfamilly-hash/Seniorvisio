@@ -1007,3 +1007,60 @@ même esprit qu'`envoyerCadrageThrottlé`). Vérifié par CI
 **Pas encore fait** : test en appel réel (seul le flux micro dédié avait été
 testé jusqu'ici, pas la chaîne complète jeton→WebSocket→texte→affichage).
 À faire avant d'annoncer la fonction prête pour un usage réel avec Jean.
+
+## 19/12 : sous-titres — dernière ligne coupée, deux correctifs successifs
+
+**Signalement initial, photo à l'appui** : *« Le texte sur la tablette
+s'arrête à cheval sur 3 phrases alors qu'il est réglé sur 2 lignes, du coup
+la dernière ligne n'est pas visible. Parfois les 2 lignes s'affichent
+correctement. »*
+
+**Premier correctif (`7513bdb`), hypothèse gravité/fillViewport** :
+`RollingCaptionZone`/`view_home_zones.xml` utilisaient `gravity="center"`
+sur un `ScrollView` en `fillViewport` — tant que le texte tenait dans
+MOINS que la hauteur de la zone, la `TextView` était étirée à la hauteur
+de la zone et le centrage repoussait le texte vers le bas, faisant
+déborder la dernière ligne. Corrigé en forçant `Gravity.TOP` dans
+`submit()` (sous-titres qui défilent) et en gardant `Gravity.CENTER`
+seulement dans `afficherTexteFixe()` (mot public, affichage court
+volontairement centré) — réaffirmé à chaque appel plutôt qu'une fois pour
+toutes, vu que les deux modes partagent la même `TextView` (voir
+`HomeZonesController.zoneFor`). Vérifié par CI : build validation `val156`,
+run `50506752133`, succès.
+
+**Retour utilisateur : en fait pire, et systématique** : *« Maintenant le
+problème se reproduit systématiquement. À chaque silence le texte s'arrête
+centré sur l'avant-dernière ligne et la dernière est à cheval. »* Détail
+décisif absent du signalement initial : le lien avec un **silence**. Ce
+correctif seul n'a pas réglé le fond du problème — l'hypothèse
+gravité/fillViewport n'était pas la bonne cause, ou pas la seule.
+
+**Deuxième correctif (`f84be5f`), nouvelle cause trouvée** : le calcul du
+point d'arrêt du défilement (`textView.height - scrollView.height`, dans
+`submit()` et dans `pendingSeconds()`) suppose des lignes de hauteur
+UNIFORME — faux dès qu'une ligne diffère des autres. Or le repère de
+silence (`noteSilenceBefore`/`SILENCE_MARKER`) s'affiche en police réduite
+(`RelativeSizeSpan(0.55f)`) : quand il occupe une ligne à lui seul, cette
+ligne est plus courte qu'une ligne de texte normal, et `textView.height`
+n'est plus un multiple exact d'une hauteur de ligne « ordinaire » — d'où un
+point d'arrêt tombant au milieu d'une ligne plutôt qu'à sa limite, de façon
+reproductible à chaque silence. Remplacé par une nouvelle fonction
+`targetScrollY()` basée sur `Layout.getLineTop(ligne)` — position EXACTE où
+une ligne commence, quelle que soit sa hauteur réelle, donc toujours une
+vraie limite de ligne (même principe déjà utilisé par
+`trimTextAlreadyScrolledPast`, jamais par le calcul de défilement lui-même).
+Même changement dans `pendingSeconds()`, pour que le temps de lecture
+restant annoncé à l'appelant reste cohérent avec le nouveau point de
+défilement.
+
+**Vérifié par CI** : build validation `val157`, run `50509135648`, succès —
+`https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-50509135648/seniorvisio-validation-val157.apk`.
+Commit `f84be5f`, branche `claude/android-apk-debug-build-d3zwgj` (le
+premier correctif, `7513bdb`, reste en place — gravité non remise en
+cause, simplement pas la cause principale).
+
+**Reste à confirmer en réel** : ce correctif est plus profond que le
+premier (vraie cause mécanique, pas un ajustement de surface) — à retester
+spécifiquement en PROVOQUANT des silences pendant un appel (c'est le
+déclencheur fiable identifié par l'utilisateur), pas seulement un flux de
+parole continu.
