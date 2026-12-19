@@ -292,32 +292,14 @@ class TranscriptionEngine(
         return sqrt(sumOfSquares / count)
     }
 
-    /**
-     * Le plafond mensuel de ce moteur payant est-il atteint ?
-     *
-     * Le garde-fou de dernier recours. Aucun portier de voix ne distingue une
-     * conversation d'une télévision laissée allumée : sans plafond, le pire
-     * cas d'un service facturé à la durée est une facture qui court des
-     * semaines sans que personne ne s'en aperçoive, rien à l'écran de Jean
-     * n'en disant quoi que ce soit.
-     *
-     * Ne concerne que les moteurs facturés : plafonner un moteur embarqué
-     * reviendrait à rendre la tablette muette pour économiser zéro euro.
-     */
-    private fun quotaExhausted(wanted: TranscriptionEngineChoice): Boolean {
-        if (!wanted.billedByDuration) return false
-        val quotaHours = AdminConfig(context).monthlyQuotaHours(wanted)
-        if (quotaHours <= 0) return false
-        val used = UsageStats.monthlySecondsFor(UsageStats.engineFor(wanted))
-        return used >= quotaHours * 3600
-    }
-
     /** Le moteur voulu peut-il réellement démarrer maintenant ? */
     private fun isAvailable(wanted: TranscriptionEngineChoice): Boolean = when {
         // Plafond atteint : le moteur est indisponible, exactement comme s'il
         // n'avait pas de clé. C'est ce qui empêche la bascule de le rouvrir en
-        // boucle une fois le quota épuisé.
-        quotaExhausted(wanted) -> false
+        // boucle une fois le quota épuisé. Voir UsageStats.quotaExhausted —
+        // partagée avec TranscriptionPwaMint, qui applique la même règle côté
+        // transcription PWA.
+        UsageStats.quotaExhausted(context, wanted) -> false
         else -> isConfigured(wanted)
     }
 
@@ -339,7 +321,7 @@ class TranscriptionEngine(
      * son plafond s'arrête net, sans chercher un troisième compte. Cascader
      * plus loin ouvrirait une facture sur un service que personne n'a
      * explicitement choisi d'utiliser à cet instant — précisément ce que les
-     * plafonds existent pour empêcher (voir quotaExhausted).
+     * plafonds existent pour empêcher (voir UsageStats.quotaExhausted).
      */
     private fun createRecognizerFor(wanted: TranscriptionEngineChoice): SpeechRecognizer? {
         var wanted = wanted
@@ -354,7 +336,7 @@ class TranscriptionEngine(
 
         if (wanted == TranscriptionEngineChoice.GLADIA) {
             val gladiaKey = AdminConfig(context).gladiaApiKey
-            val exhausted = quotaExhausted(TranscriptionEngineChoice.GLADIA)
+            val exhausted = UsageStats.quotaExhausted(context, TranscriptionEngineChoice.GLADIA)
             if (!exhausted && gladiaKey.isNotBlank()) {
                 return buffered(GladiaStreamingTranscriber(gladiaKey))
             }
@@ -370,7 +352,7 @@ class TranscriptionEngine(
 
         // wanted vaut ASSEMBLYAI ici, qu'il ait été choisi directement ou
         // atteint par le secours ci-dessus — un seul chemin pour les deux.
-        if (quotaExhausted(wanted)) {
+        if (UsageStats.quotaExhausted(context, wanted)) {
             val used = UsageStats.monthlySecondsFor(UsageStats.engineFor(wanted)) / 3600
             diagnose("plafond mensuel AssemblyAI atteint (${used}h) : transcription arrêtée jusqu'au mois prochain, ou changez le plafond")
             return null

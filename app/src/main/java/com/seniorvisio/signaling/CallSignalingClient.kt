@@ -10,6 +10,7 @@ import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import com.seniorvisio.BuildConfig
 import com.seniorvisio.core.CallTrace
+import com.seniorvisio.core.SessionTranscriptionPwa
 
 data class RemoteIceCandidate(
     val sdpMid: String?,
@@ -243,6 +244,59 @@ class CallSignalingClient {
     fun reportCaptionDebug(callId: String, message: String) {
         callDoc(callId).update(FIELD_CAPTION_DEBUG, message)
     }
+
+    /**
+     * Ce que le PWA doit utiliser pour transcrire lui-même la voix de
+     * l'aidant (voir docs/architecture-transcription-pwa.md) — un jeton
+     * (AssemblyAI) ou une URL de session déjà prête (Gladia), jamais la clé
+     * elle-même. `session` à null efface les champs (moteur vide), signal
+     * pour le PWA de couper sa connexion : la transcription PWA vient de
+     * s'arrêter côté tablette (sous-titres décochés, ou bascule micro→pièce).
+     */
+    fun publierSessionTranscriptionPwa(callId: String, session: SessionTranscriptionPwa?) {
+        callDoc(callId).update(
+            mapOf(
+                FIELD_TRANSCRIPTION_PWA_MOTEUR to (session?.moteur ?: ""),
+                FIELD_TRANSCRIPTION_PWA_VALEUR to (session?.valeur ?: ""),
+                FIELD_TRANSCRIPTION_PWA_EXPIRE to (session?.expireAtMs ?: 0L),
+            )
+        )
+    }
+
+    /**
+     * Le texte que le PWA vient de transcrire lui-même, provisoire ou clos
+     * (voir docs/architecture-transcription-pwa.md). Relayé tel quel vers
+     * HomeZonesController.submitTranscription par WebRtcCallEngine — il n'y a
+     * plus d'audio à transcrire ici, seulement du texte déjà produit.
+     */
+    data class TexteTranscritPwa(val texte: String, val estFinal: Boolean)
+
+    fun listenForTranscriptionPwa(callId: String, onTexte: (TexteTranscritPwa) -> Unit): ListenerRegistration =
+        listenForFieldChange(
+            callId,
+            read = { snapshot ->
+                val texte = snapshot.getString(FIELD_TRANSCRIPTION_PWA_TEXTE)
+                if (texte.isNullOrBlank()) null
+                else TexteTranscritPwa(texte, snapshot.getBoolean(FIELD_TRANSCRIPTION_PWA_FINAL) ?: false)
+            },
+            onChange = onTexte,
+        )
+
+    /**
+     * Le PWA signale ici l'état réel de SA connexion au service de
+     * transcription (ouverte/fermée) — pas `captionsActive`, qui dit
+     * seulement que la fonction est demandée. C'est ce signal, et lui seul,
+     * qui doit déclencher UsageStats.noteTranscriptionStart/Stop : la
+     * tablette ne voit plus l'audio ni la session elle-même, et facturer sur
+     * la seule demande compterait du temps y compris quand le PWA n'a en
+     * réalité jamais réussi à se connecter.
+     */
+    fun listenForTranscriptionPwaConnectee(callId: String, onChange: (Boolean) -> Unit): ListenerRegistration =
+        listenForFieldChange(
+            callId,
+            read = { snapshot -> snapshot.getBoolean(FIELD_TRANSCRIPTION_PWA_CONNECTEE) },
+            onChange = onChange,
+        )
 
     fun addCandidate(callId: String, candidate: RemoteIceCandidate) {
         callDoc(callId).collection(CALLEE_CANDIDATES).add(
@@ -739,6 +793,14 @@ class CallSignalingClient {
         private const val FIELD_SCREEN_INFO_DATE = "screenInfoDate"
         private const val FIELD_CALLEE_ERROR = "calleeErrorMessage"
         private const val FIELD_CAPTION_DEBUG = "captionDebugMessage"
+
+        // Voir docs/architecture-transcription-pwa.md.
+        private const val FIELD_TRANSCRIPTION_PWA_MOTEUR = "transcriptionPwaMoteur"
+        private const val FIELD_TRANSCRIPTION_PWA_VALEUR = "transcriptionPwaValeur"
+        private const val FIELD_TRANSCRIPTION_PWA_EXPIRE = "transcriptionPwaExpireAtMs"
+        private const val FIELD_TRANSCRIPTION_PWA_TEXTE = "transcriptionPwaTexte"
+        private const val FIELD_TRANSCRIPTION_PWA_FINAL = "transcriptionPwaFinal"
+        private const val FIELD_TRANSCRIPTION_PWA_CONNECTEE = "transcriptionPwaConnectee"
         private const val FIELD_MIC_MUTED = "tabletMicMuted"
         private const val FIELD_BUREAU_DISTANT = "bureauDistantActif"
         private const val FIELD_NAVIGATION_WEB_ACTIF = "navigationWebActif"

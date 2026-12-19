@@ -54,6 +54,25 @@ object UsageStats {
         TranscriptionEngineChoice.ASSEMBLYAI -> ENGINE_ASSEMBLYAI
     }
 
+    /**
+     * Le plafond mensuel de ce moteur payant est-il atteint ?
+     *
+     * Extrait de `TranscriptionEngine` (seul appelant jusqu'ici) pour que
+     * `TranscriptionPwaMint` — qui mint une session côté PWA sans jamais
+     * ouvrir lui-même de recognizer — applique exactement la même règle
+     * plutôt que d'en tenir une copie qui pourrait diverger.
+     *
+     * Ne concerne que les moteurs facturés : plafonner un moteur embarqué
+     * reviendrait à rendre la tablette muette pour économiser zéro euro.
+     */
+    fun quotaExhausted(context: Context, wanted: TranscriptionEngineChoice): Boolean {
+        if (!wanted.billedByDuration) return false
+        val quotaHours = AdminConfig(context).monthlyQuotaHours(wanted)
+        if (quotaHours <= 0) return false
+        val used = monthlySecondsFor(engineFor(wanted))
+        return used >= quotaHours * 3600
+    }
+
     private lateinit var prefs: SharedPreferences
 
     @Volatile private var screenOn = false
@@ -270,8 +289,8 @@ object UsageStats {
 
     /**
      * Secondes déjà consommées ce mois-ci par un moteur donné. C'est cette
-     * valeur que le plafond compare à son quota (voir
-     * TranscriptionEngine.quotaExhausted).
+     * valeur que le plafond compare à son quota (voir quotaExhausted
+     * ci-dessous).
      */
     @Synchronized
     fun monthlySecondsFor(engine: String, date: LocalDate = LocalDate.now()): Int {

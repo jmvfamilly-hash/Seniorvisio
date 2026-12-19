@@ -62,6 +62,12 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
     private var recueilListener: ListenerRegistration? = null
     private var cadrageListener: ListenerRegistration? = null
 
+    // ---- Transcription PWA de l'appel (voir docs/architecture-transcription-pwa.md) ----
+    private var transcriptionPwaTexteListener: ListenerRegistration? = null
+    private var transcriptionPwaConnecteeListener: ListenerRegistration? = null
+    private var transcriptionPwaMintThread: Thread? = null
+    @Volatile private var transcriptionPwaMintRunning = false
+
     /**
      * ═══ CES CHAMPS SONT LUS ET ÉCRITS PAR DEUX THREADS DIFFÉRENTS ═══
      *
@@ -454,10 +460,108 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
             when {
                 !captionsActive -> null
                 micToRoom -> TranscriptionSource.ROOM
-                else -> TranscriptionSource.CALL
+                // CALL n'est plus transcrit ici depuis l'audio WebRTC reçu :
+                // voir gérerTranscriptionPwa, qui transcrit côté PWA sur un
+                // flux micro non dégradé (docs/architecture-transcription-pwa.md).
+                else -> null
             }
         )
+        gérerTranscriptionPwa()
     }
+
+    /**
+     * Démarre/arrête la transcription côté PWA de la voix de l'aidant.
+     *
+     * Mêmes conditions d'activation que l'ancien chemin WebRTC qu'elle
+     * remplace pour CALL (voir applyTranscriptionSource) : sous-titres
+     * demandés ET source non basculée sur la pièce. La pièce, elle, continue
+     * d'être transcrite comme avant par [transcription] (reconnaissance
+     * Android native, voir TranscriptionEngineChoice.ANDROID).
+     *
+     * ═══ POURQUOI DEUX ÉCOUTEURS FIRESTORE SÉPARÉS (TEXTE, CONNEXION) ═══
+     *
+     * Le texte alimente l'affichage (zones.submitTranscription). L'état de
+     * connexion alimente UNIQUEMENT la facturation (UsageStats) : la
+     * tablette ne voit plus l'audio ni la session elle-même une fois le
+     * jeton/l'URL remis au PWA, donc compter sur `captionsActive` (la seule
+     * DEMANDE) facturerait du temps même si le PWA n'a en réalité jamais
+     * réussi à se connecter. Les deux signaux arrivent par des chemins
+     * différents et à des rythmes différents (texte : plusieurs fois par
+     * seconde ; connexion : une poignée de fois par appel) — les mélanger
+     * dans un seul champ aurait fait manquer l'un ou l'autre au passage de
+     * listenForFieldChange, qui ne notifie que sur un changement RÉEL de la
+     * valeur lue.
+     */
+    private fun gérerTranscriptionPwa() {
+        val doitTourner = captionsActive && !micToRoom
+        if (doitTourner == transcriptionPwaMintRunning) return
+        transcriptionPwaMintRunning = doitTourner
+        if (!doitTourner) {
+            transcriptionPwaMintThread?.interrupt()
+            transcriptionPwaMintThread = null
+            transcriptionPwaTexteListener?.remove()
+            transcriptionPwaTexteListener = null
+            transcriptionPwaConnecteeListener?.remove()
+            transcriptionPwaConnecteeListener = null
+            UsageStats.noteTranscriptionStop()
+            callId?.let { signaling.publierSessionTranscriptionPwa(it, null) }
+            return
+        }
+        val id = callId ?: return
+        transcriptionPwaTexteListener = signaling.listenForTranscriptionPwa(id) { texte ->
+            transcriptionOnText?.invoke(TranscriptionSource.CALL, texte.texte, texte.estFinal)
+        }
+        transcriptionPwaConnecteeListener = signaling.listenForTranscriptionPwaConnectee(id) { connectée ->
+            // La seule bascule qui compte pour la facturation — voir le
+            // commentaire de tête. UsageStats ignore déjà un appel répété
+            // dans le même état (voir noteTranscriptionStart/Stop), donc pas
+            // besoin de s'en prémunir ici non plus.
+            if (connectée) {
+                UsageStats.noteTranscriptionStart(lastMintedEngineForUsage ?: UsageStats.ENGINE_GLADIA)
+            } else {
+                UsageStats.noteTranscriptionStop()
+            }
+        }
+        transcriptionPwaMintThread = Thread {
+            val choix = AdminConfig(context).callEngine
+            // Gladia : une seule session par activation, son URL reste
+            // valable toute la session (voir TranscriptionPwaMint) — la
+            // reminter en boucle ouvrirait une nouvelle session facturée à
+            // chaque fois. AssemblyAI : jeton à durée de vie courte (10 min
+            // maximum), renouvelé par sécurité avant expiration pour que le
+            // PWA puisse se reconnecter avec un jeton frais s'il a perdu sa
+            // connexion en cours d'appel.
+            while (transcriptionPwaMintRunning) {
+                val session = TranscriptionPwaMint.mint(context, choix) { raison ->
+                    signaling.reportCaptionDebug(id, "transcription PWA : $raison")
+                }
+                if (session == null) {
+                    signaling.reportCaptionDebug(id, "transcription PWA : aucun moteur disponible")
+                    try {
+                        Thread.sleep(RENOUVELLEMENT_ECHEC_MS)
+                    } catch (e: InterruptedException) {
+                        break
+                    }
+                    continue
+                }
+                lastMintedEngineForUsage = UsageStats.engineFor(
+                    if (session.moteur == "gladia") TranscriptionEngineChoice.GLADIA else TranscriptionEngineChoice.ASSEMBLYAI
+                )
+                signaling.publierSessionTranscriptionPwa(id, session)
+                if (session.moteur == "gladia") break
+                val attenteMs = (session.expireAtMs - System.currentTimeMillis() - MARGE_RENOUVELLEMENT_MS)
+                    .coerceAtLeast(1_000L)
+                try {
+                    Thread.sleep(attenteMs)
+                } catch (e: InterruptedException) {
+                    break
+                }
+            }
+        }.apply { name = "SeniorVisio-TranscriptionPwaMint"; start() }
+    }
+
+    /** Le dernier moteur minté, pour savoir quoi créditer quand le PWA signale sa connexion (voir gérerTranscriptionPwa). */
+    @Volatile private var lastMintedEngineForUsage: String? = null
 
     /**
      * Branche une des deux pistes audio de l'appel sur le moteur de
@@ -2211,6 +2315,19 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
         recueilListener = null
         cadrageListener?.remove()
         cadrageListener = null
+        transcriptionPwaMintRunning = false
+        transcriptionPwaMintThread?.interrupt()
+        transcriptionPwaMintThread = null
+        transcriptionPwaTexteListener?.remove()
+        transcriptionPwaTexteListener = null
+        transcriptionPwaConnecteeListener?.remove()
+        transcriptionPwaConnecteeListener = null
+        lastMintedEngineForUsage = null
+        // Défensif : si le PWA n'a pas eu le temps de signaler la fermeture
+        // de sa connexion avant que l'appel ne se termine côté tablette,
+        // noteTranscriptionStop() est sans effet si rien n'était en cours
+        // (voir UsageStats.noteTranscriptionStop).
+        UsageStats.noteTranscriptionStop()
         callerCandidatesListener?.remove()
         callerCandidatesListener = null
         volumeListener?.remove()
@@ -2473,5 +2590,16 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
          * fausses alertes qui, elles, ne disaient rien.
          */
         private const val BLOCAGE_FEED_MS = 500L
+
+        /** Nouvelle tentative de mint si la précédente a échoué (clé absente, service injoignable). */
+        private const val RENOUVELLEMENT_ECHEC_MS = 10_000L
+
+        /**
+         * Marge avant expiration du jeton AssemblyAI (10 min maximum, voir
+         * TranscriptionPwaMint) à laquelle le renouveler : assez tôt pour que
+         * le PWA ait toujours un jeton valable sous la main s'il doit se
+         * reconnecter, pas assez tôt pour renouveler en boucle.
+         */
+        private const val MARGE_RENOUVELLEMENT_MS = 120_000L
     }
 }
