@@ -7,7 +7,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
@@ -181,16 +180,15 @@ class RollingCaptionZone(
      * lignes — lu sur la mise en page RÉELLE (Layout.getLineTop), pas déduit
      * de `textView.height / visibleLines`.
      *
-     * Cette division suppose des lignes de hauteur UNIFORME. C'est faux dès
-     * qu'une ligne diffère des autres — par exemple celle qui porte le
-     * repère de silence, en police réduite (voir noteSilenceBefore,
-     * SILENCE_TEXT_SCALE) : seule sur sa ligne, elle est plus courte qu'une
-     * ligne de texte normal, et `textView.height` n'est alors plus un
-     * multiple exact de la hauteur d'une ligne « ordinaire ». Le point
-     * d'arrêt du défilement, calculé à partir de cette moyenne légèrement
-     * fausse, tombait au milieu d'une ligne plutôt qu'à sa limite — constaté
-     * en usage réel, de façon systématique à chaque silence une fois ce
-     * repère inséré dans le texte.
+     * Cette division suppose des lignes de hauteur UNIFORME. C'était faux
+     * tant que le repère de silence (voir noteSilenceBefore) s'affichait en
+     * police réduite — seul sur sa ligne, il la rendait plus courte qu'une
+     * ligne de texte normal, et `textView.height` n'était alors plus un
+     * multiple exact de la hauteur d'une ligne « ordinaire ». Le repère est
+     * maintenant à la même taille que le reste (voir styledText) ; ce calcul
+     * reste néanmoins basé sur la mise en page réelle plutôt que sur une
+     * moyenne déduite, par principe — rien ne garantit qu'aucune autre
+     * variation de taille ne s'introduise un jour dans cette zone.
      *
      * getLineTop(line) rend la position exacte où une ligne commence, quelle
      * que soit sa hauteur réelle : le haut de la fenêtre visible tombe donc
@@ -281,13 +279,20 @@ class RollingCaptionZone(
     private fun renderedText(): String = join(committed, pending)
 
     /**
-     * Le texte tel qu'il s'affiche : les marques de silence en plus petit et
-     * en italique, pour qu'elles se lisent comme une indication et non comme
-     * un mot prononcé. Les styles sont recalculés à chaque rendu plutôt que
-     * portés par le tampon, qui reste ainsi du texte simple — c'est ce qui
-     * permet à la purge des lignes déjà lues de couper au caractère près (voir
+     * Le texte tel qu'il s'affiche : les marques de silence en italique, pour
+     * qu'elles se lisent comme une indication et non comme un mot prononcé.
+     * Les styles sont recalculés à chaque rendu plutôt que portés par le
+     * tampon, qui reste ainsi du texte simple — c'est ce qui permet à la
+     * purge des lignes déjà lues de couper au caractère près (voir
      * trimTextAlreadyScrolledPast) et au miroir du PWA de recevoir la même
      * chose sans avoir à comprendre nos styles.
+     *
+     * Volontairement à la MÊME taille que le reste, pas plus petite : une
+     * taille réduite (RelativeSizeSpan, essayé puis retiré) rend cette ligne
+     * plus courte que les autres quand le repère s'y retrouve seul, ce qui
+     * réintroduit la non-uniformité de hauteur que targetScrollY()
+     * contourne déjà — autant ne pas la créer du tout. L'italique seul
+     * suffit à distinguer l'indication du texte prononcé.
      */
     private fun styledText(): CharSequence {
         val full = renderedText()
@@ -297,7 +302,6 @@ class RollingCaptionZone(
         var from = full.indexOf(SILENCE_MARKER)
         while (from >= 0) {
             val to = from + SILENCE_MARKER.length
-            styled.setSpan(RelativeSizeSpan(SILENCE_TEXT_SCALE), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             styled.setSpan(StyleSpan(Typeface.ITALIC), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             from = full.indexOf(SILENCE_MARKER, to)
         }
@@ -641,9 +645,6 @@ class RollingCaptionZone(
          */
         private const val SHORT_SILENCE_MS = 2_000L
         private const val LONG_SILENCE_MS = 6_000L
-
-        /** Assez petit pour ne pas se confondre avec un mot dit, assez grand pour rester lisible de loin. */
-        private const val SILENCE_TEXT_SCALE = 0.55f
 
         /** Bornes de sécurité : une zone très plate ou très haute ne doit produire ni texte illisible ni texte absurde. */
         private const val MIN_TEXT_SIZE_PX = 18f
