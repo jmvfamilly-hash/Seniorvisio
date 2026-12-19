@@ -27,10 +27,12 @@ class CaptionScrollAnimator(
     private var target = 0
     private var frameScheduled = false
     private var lastFrameTimeNanos = 0L
+    private var framesRefusésDeSuite = 0
 
     /** Fait défiler progressivement jusqu'à [targetY], à vitesse plafonnée. */
     fun scrollTo(targetY: Int) {
         target = targetY
+        framesRefusésDeSuite = 0
         requestFrame()
     }
 
@@ -39,6 +41,7 @@ class CaptionScrollAnimator(
         target = targetY
         scrollView.scrollTo(0, targetY)
         lastFrameTimeNanos = 0L
+        framesRefusésDeSuite = 0
     }
 
     /**
@@ -73,18 +76,48 @@ class CaptionScrollAnimator(
                 val step = diff.coerceIn(-maxStep, maxStep)
                 scrollView.scrollTo(0, (current + step).roundToInt())
                 if (scrollView.scrollY != current) {
+                    framesRefusésDeSuite = 0
+                    requestFrame()
+                } else if (framesRefusésDeSuite < MAX_FRAMES_REFUSES_AVANT_ABANDON) {
+                    // La vue refuse d'aller plus loin CETTE image — mais pas
+                    // forcément parce que la cible visait au-delà du contenu
+                    // réel : juste après un nouveau texte, le ScrollView peut
+                    // encore ignorer l'ancienne hauteur de son enfant (le
+                    // nouveau passage de mesure/mise en page est asynchrone,
+                    // pas instantané), et refuse alors un défilement pourtant
+                    // légitime — jusqu'à ce que cette mesure rattrape le
+                    // texte. Observé en usage réel comme un léger décalage
+                    // permanent (un reste de ligne déjà censée être sortie,
+                    // visible en haut de la zone) : la première image bloquée
+                    // abandonnait aussitôt, sans jamais réessayer une fois la
+                    // vraie hauteur disponible. On retente quelques images
+                    // avant de conclure qu'il n'y a vraiment rien de plus à
+                    // montrer.
+                    framesRefusésDeSuite++
                     requestFrame()
                 } else {
-                    // La vue refuse d'aller plus loin : la cible visait au-delà
-                    // du contenu réel, en général parce que celui-ci a raccourci
-                    // depuis (voir RollingCaptionZone, qui jette le texte déjà
-                    // sorti par le haut). Sans cette sortie, l'écart à la cible
-                    // ne se réduisait jamais et on redemandait une image
-                    // soixante fois par seconde, indéfiniment.
+                    // Vraiment rien de plus à montrer, au-delà de ce délai de
+                    // grâce : la cible visait au-delà du contenu réel, en
+                    // général parce que celui-ci a raccourci depuis (voir
+                    // RollingCaptionZone, qui jette le texte déjà sorti par le
+                    // haut). Sans cette sortie, l'écart à la cible ne se
+                    // réduirait jamais et on redemanderait une image soixante
+                    // fois par seconde, indéfiniment.
+                    framesRefusésDeSuite = 0
                     target = scrollView.scrollY
                 }
             }
             onFrame?.invoke((target - scrollView.scrollY).coerceAtLeast(0))
         }
+    }
+
+    companion object {
+        /**
+         * Une dizaine d'images (~160 ms à 60 im/s) : largement assez pour
+         * qu'une mesure/mise en page entamée juste avant ce défilement ait le
+         * temps de se terminer, pas assez pour qu'un blocage réellement
+         * permanent se remarque comme un délai.
+         */
+        private const val MAX_FRAMES_REFUSES_AVANT_ABANDON = 10
     }
 }
