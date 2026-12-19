@@ -18,6 +18,13 @@ la tablette — qui l'affiche exactement comme aujourd'hui.
 bandeau de sous-titres (`RollingCaptionZone`) — uniquement l'origine du
 texte qui l'alimente.
 
+**Implémenté** (Android : `TranscriptionPwaMint`, `CallSignalingClient`,
+`WebRtcCallEngine.gérerTranscriptionPwa` ; PWA : `web-caller/
+transcription-pwa.js`, `webrtc-engine.js`) — voir §2.2 pour deux décisions
+prises seulement à l'implémentation et absentes du plan initial ci-dessous :
+l'asymétrie de renouvellement Gladia/AssemblyAI, et le champ
+`transcriptionPwaConnectee`. Pas encore testé en appel réel (voir §2.6).
+
 ## 0. Ce n'est pas la première tentative — pourquoi celle-ci est différente
 
 `AssemblyAiRealtimeTranscriber.kt` documente qu'une transcription côté
@@ -122,11 +129,32 @@ un jeton/une URL à courte durée de vie.
 
 ### 2.2 Transport du jeton vers le PWA
 
-Nouveau champ sur le document d'appel, par exemple `transcriptionPwaSession`
-(jeton AssemblyAI + horodatage d'expiration, ou URL de session Gladia selon
-le moteur choisi) — même convention que les champs `recueil*` existants.
-Republié par la tablette avant expiration tant que `captionsActive` est vrai
-côté tablette et que les sous-titres sont cochés côté PWA.
+Trois champs sur le document d'appel (`transcriptionPwaMoteur`,
+`transcriptionPwaValeur`, `transcriptionPwaExpireAtMs`) — même convention
+que les champs `recueil*` existants, voir `CallSignalingClient.
+publierSessionTranscriptionPwa`/`TranscriptionPwaMint`.
+
+**Renouvellement asymétrique, décidé à l'implémentation** (pas anticipé plus
+haut) : Gladia n'est minté **qu'une seule fois** par activation — son URL de
+session reste valable toute la durée documentée (~3h), et la reminter en
+boucle ouvrirait une session facturée à chaque fois pour rien.
+**AssemblyAI**, lui, est reminté périodiquement (toutes les ~8 minutes, marge
+de sécurité de 2 minutes avant l'expiration du jeton, plafonné à 10 minutes
+par la documentation officielle) — PAS parce que la connexion déjà ouverte
+serait coupée à l'expiration du jeton (seule la FENÊTRE D'OUVERTURE est
+bornée par lui, pas la session une fois établie), mais pour que le PWA ait
+toujours un jeton frais sous la main s'il doit se reconnecter après une
+coupure (voir §2.3/§3). `WebRtcCallEngine.gérerTranscriptionPwa` encode cette
+asymétrie dans sa boucle : elle s'arrête après le premier mint pour Gladia,
+boucle avec ce délai pour AssemblyAI.
+
+**Un quatrième champ, `transcriptionPwaConnectee` (booléen), découvert
+nécessaire seulement à l'implémentation** — absent du plan initial
+ci-dessus. La tablette ne voit plus l'audio ni la session une fois le
+jeton/l'URL remis au PWA : sans un signal de connexion RÉELLE, distinct de
+la simple demande (`captionsActive`), `UsageStats` facturerait du temps même
+si le PWA n'a en réalité jamais réussi à se connecter. Voir
+`CallSignalingClient.listenForTranscriptionPwaConnectee` et §4 ci-dessous.
 
 ### 2.3 PWA : second flux micro + lecture PCM brute
 
@@ -160,10 +188,14 @@ Zéro changement dans `RollingCaptionZone`/`HomeZonesController`.
 
 ### 2.6 Le chemin actuel, désactivé pour cette source
 
-Une fois le nouveau chemin validé en usage réel, couper l'alimentation de
-`TranscriptionEngine` par l'audio WebRTC pour `TranscriptionSource.CALL` (la
-pièce, elle, continue avec la reconnaissance Android native, inchangée) —
-sinon Gladia/AssemblyAI seraient payés deux fois pour le même appel.
+Fait dès cette implémentation, PAS après coup une fois validé en usage réel
+comme envisagé plus haut : `WebRtcCallEngine.applyTranscriptionSource` ne
+nourrit plus jamais `TranscriptionEngine` avec `TranscriptionSource.CALL`
+(remplacé par `null` — la pièce, elle, continue avec la reconnaissance
+Android native, inchangée). Décision assumée : les deux chemins n'ont jamais
+tourné ensemble, le risque de double facturation qui motivait d'attendre
+n'existait donc pas réellement — et attendre aurait seulement retardé le
+seul test qui compte, un appel réel.
 
 ## 3. Secours si ça casse
 
@@ -183,10 +215,12 @@ sinon Gladia/AssemblyAI seraient payés deux fois pour le même appel.
   Gladia/Auto) garde son sens : il décide toujours quel service la tablette
   interroge pour minter le jeton/la session (§2.1).
 - `UsageStats`/l'écran « Transcription (semaine) — Android X, AssemblyAI Y »
-  (`app.js`, affichage des stats) devra distinguer que la durée facturée part
-  maintenant du PWA, pas de l'audio WebRTC reçu — même service, même
-  facturation à la durée de connexion, juste une autre source qui déclenche
-  la connexion.
+  (`app.js`, affichage des stats) : même service, même facturation à la durée
+  de connexion, juste une autre source qui déclenche la connexion. Côté
+  implémentation, c'est `transcriptionPwaConnectee` (§2.2) qui pilote
+  `UsageStats.noteTranscriptionStart/Stop` — pas `captionsActive` — pour que
+  la durée facturée corresponde à une connexion RÉELLEMENT établie, pas à la
+  seule demande.
 
 ## 5. Hors scope ici
 

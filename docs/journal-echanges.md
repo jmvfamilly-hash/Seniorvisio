@@ -953,3 +953,57 @@ directement vers `HomeZonesController.submitTranscription` sans toucher à
 l'affichage, ancien chemin désactivé pour cette source une fois validé
 (sinon double facturation). **Pas encore codé** — doc confirmée avant code,
 comme prévu par la règle du projet.
+
+## 19/12 (suite) : transcription côté PWA — code des deux côtés
+
+Suite de l'entrée précédente : implémentation complète du plan, après feu
+vert (« vas-y pour la prochaine étape »).
+
+**Côté Android** (`claude/android-apk-debug-build-d3zwgj`, commit
+`c1f5672`) : nouveau `TranscriptionPwaMint` (mint un jeton AssemblyAI ou une
+URL de session Gladia, jamais la clé — reprend délibérément la même
+résolution ANDROID→GLADIA→secours ASSEMBLYAI que `TranscriptionEngine.
+createRecognizerFor`, dupliquée plutôt que partagée pour ne pas faire courir
+de risque à du code déjà éprouvé ; seul `UsageStats.quotaExhausted` est
+extrait et partagé, parce que c'est la seule pièce qui ne doit jamais
+diverger). Nouveaux champs Firestore sur `CallSignalingClient`
+(`transcriptionPwaMoteur/Valeur/ExpireAtMs/Texte/Final/Connectee`).
+`WebRtcCallEngine.gérerTranscriptionPwa` pilote le mint (boucle de
+renouvellement pour AssemblyAI, une seule fois pour Gladia — voir doc) et
+relaie le texte reçu vers `submitTranscription`, inchangé. `TranscriptionEngine`
+ne nourrit plus `TranscriptionSource.CALL` depuis l'audio WebRTC. Vérifié
+par CI (`build-validation-apk.yml`, run `50500453004`, succès) — APK :
+artefact `senior-visio-debug-apk` du run.
+
+**Deux décisions prises seulement à l'implémentation, absentes de la doc
+initiale** (doc amendée après coup pour les documenter, §2.2/§2.6) :
+- `transcriptionPwaConnectee` (booléen) : sans lui, `UsageStats` facturerait
+  sur la seule demande (`captionsActive`) plutôt que sur une connexion PWA
+  réellement établie — la tablette ne voit plus rien une fois le jeton
+  remis.
+- Asymétrie de renouvellement : Gladia minté une seule fois (session valable
+  ~3h, reminter ouvrirait une session facturée pour rien) ; AssemblyAI
+  reminté toutes les ~8 min (jeton plafonné à 10 min par la doc officielle)
+  — pas parce que la connexion ouverte serait coupée à expiration, mais pour
+  qu'un jeton frais soit disponible si le PWA doit se reconnaître après une
+  coupure.
+
+**Côté PWA** (`validation`, commit `6c6614f`) : nouveau
+`web-caller/transcription-pwa.js`, entièrement piloté par ce que la tablette
+publie (`webrtc-engine.js` : `onTranscriptionPwaSession`,
+`publierTranscriptionPwaTexte/Connectee`, mêmes noms de champs que côté
+Android). Second flux `getUserMedia` dédié (mêmes trois contraintes
+désactivées que testées en situation réelle), capture via `AudioWorkletNode`
+(pas `ScriptProcessorNode`, réservée au prototype jetable), rééchantillonnage
+vers 16 kHz mono PCM16 porté de `Pcm16.kt` (vérifié en test unitaire local :
+mixage multi-canal, sous-échantillonnage 48k→16k, passage direct à 16k —
+les trois corrects). Connexion WebSocket directe à Gladia/AssemblyAI, mêmes
+trames et seuils que côté Kotlin. Filtre les hallucinations Gladia sur
+silence (port de `SpeechHallucinations.kt`). Texte republié throttlé (200 ms,
+même esprit qu'`envoyerCadrageThrottlé`). Vérifié par CI
+(`deploy-test-pwa.yml`, run `50501495635`, succès) —
+`https://seniorvisio-test.web.app`.
+
+**Pas encore fait** : test en appel réel (seul le flux micro dédié avait été
+testé jusqu'ici, pas la chaîne complète jeton→WebSocket→texte→affichage).
+À faire avant d'annoncer la fonction prête pour un usage réel avec Jean.
