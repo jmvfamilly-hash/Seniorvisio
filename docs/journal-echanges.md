@@ -1064,3 +1064,27 @@ premier (vraie cause mécanique, pas un ajustement de surface) — à retester
 spécifiquement en PROVOQUANT des silences pendant un appel (c'est le
 déclencheur fiable identifié par l'utilisateur), pas seulement un flux de
 parole continu.
+
+**Retour après essai du val157 : décalage toujours présent, mais
+PROGRESSIF** — *« Toujours un décalage qui arrive progressivement lorsqu'il
+y a des silences. Est-ce que mettre silence dans la même taille que le
+reste aiderait. Mais ça a fonctionné longtemps c'est étrange. »* Le calcul
+`Layout.getLineTop()` (val157) est, en principe, déjà robuste à des lignes
+de hauteur inégale — mais la variation de taille elle-même (RelativeSizeSpan
+0,55 sur le repère de silence) reste une source de risque pas totalement
+exclue (nuances de métriques de police par ligne mixte, pas vérifiables
+sans appareil dans cet environnement). Plutôt que de chercher plus loin une
+faille sur la MESURE, retrait direct de la CAUSE suggérée par l'utilisateur :
+le repère de silence n'est plus affiché en police réduite — seulement en
+italique, qui suffit à le distinguer d'un mot prononcé. Commit `824fca0`,
+branche `claude/android-apk-debug-build-d3zwgj`.
+
+**Vérifié par CI** : build validation `val158`, run `50511769762`, succès —
+`https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-50511769762/seniorvisio-validation-val158.apk`
+
+**Reste ouvert, à surveiller** : incertitude assumée — si le décalage
+progressif persiste malgré ce retrait, la cause n'est pas (ou pas
+seulement) la variation de taille du repère de silence, et il faudra une
+observation plus précise (vidéo de l'écran pendant plusieurs silences
+d'affilée, pour voir si le décalage grandit à CHAQUE silence ou seulement
+après un certain nombre accumulé) pour la localiser.
