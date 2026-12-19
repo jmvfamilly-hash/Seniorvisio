@@ -56,7 +56,12 @@ class AssemblyAiRealtimeTranscriber(private val apiKey: String) : SpeechRecogniz
      */
     override fun start(onText: (text: String, isFinal: Boolean) -> Unit, onError: (String) -> Unit) {
         val request = Request.Builder()
-            .url("$REALTIME_URL?sample_rate=${Pcm16.TARGET_SAMPLE_RATE_HZ}&encoding=pcm_s16le&speech_model=$SPEECH_MODEL")
+            .url(
+                "$REALTIME_URL?sample_rate=${Pcm16.TARGET_SAMPLE_RATE_HZ}&encoding=pcm_s16le" +
+                    "&speech_model=$SPEECH_MODEL" +
+                    "&end_of_turn_confidence_threshold=$END_OF_TURN_CONFIDENCE_THRESHOLD" +
+                    "&min_turn_silence=$MIN_TURN_SILENCE_MS&max_turn_silence=$MAX_TURN_SILENCE_MS"
+            )
             .addHeader("Authorization", apiKey)
             .build()
         webSocket = client.newWebSocket(request, object : WebSocketListener() {
@@ -158,6 +163,29 @@ class AssemblyAiRealtimeTranscriber(private val apiKey: String) : SpeechRecogniz
          * l'expose un jour : ici, personne ne parle autre chose.
          */
         private const val SPEECH_MODEL = "universal-streaming-multilingual"
+
+        /**
+         * Par défaut, AssemblyAI peut clore un tour de parole dès qu'un modèle
+         * de confiance juge la phrase complète, parfois après une pause bien
+         * trop courte pour une voix âgée ou un proche qui parle lentement —
+         * coupant un mot encore en cours de reconnaissance. 1 désactive cette
+         * détection par confiance et ne laisse plus que la durée de silence
+         * ci-dessous décider (documentation AssemblyAI, paramètre
+         * end_of_turn_confidence_threshold).
+         */
+        private const val END_OF_TURN_CONFIDENCE_THRESHOLD = 1
+
+        /** En dessous de ce silence, jamais considérer le tour terminé. */
+        private const val MIN_TURN_SILENCE_MS = 1000
+
+        /**
+         * Plafond dur : même au-delà de la durée ci-dessus, le tour peut
+         * encore continuer tant que ce silence n'est pas atteint. Aligné sur
+         * SHORT_SILENCE_MS (RollingCaptionZone) : au-delà, l'écran affiche de
+         * toute façon un repère de silence, donc rien à gagner à faire
+         * patienter le moteur plus longtemps que ce que Jean voit déjà.
+         */
+        private const val MAX_TURN_SILENCE_MS = 2000
 
         // 100ms à 16 kHz mono 16 bits (16000 × 2 octets × 0,1s) : dans la
         // plage 50-1000ms par message documentée par AssemblyAI, et bien

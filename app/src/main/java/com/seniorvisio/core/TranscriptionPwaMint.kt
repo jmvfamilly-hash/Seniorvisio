@@ -125,6 +125,13 @@ object TranscriptionPwaMint {
                 "language_config",
                 JSONObject().put("languages", JSONArray().put("fr")).put("code_switching", false),
             )
+            // Mêmes valeurs que GladiaStreamingTranscriber.requestSessionUrl,
+            // dupliquées volontairement (voir le commentaire de tête) — ce
+            // fichier-ci n'y a pas accès (companion object privé là-bas).
+            // Raisonnement : défaut Gladia 0,05 s, bien trop court pour une
+            // voix âgée ou un proche qui parle lentement.
+            .put("endpointing", 0.8)
+            .put("maximum_duration_without_endpointing", 30)
         val request = Request.Builder()
             .url("https://api.gladia.io/v2/live")
             .addHeader("x-gladia-key", apiKey)

@@ -125,6 +125,25 @@ class GladiaStreamingTranscriber(private val apiKey: String) : SpeechRecognizer 
                     .put("languages", org.json.JSONArray().put(LANGUAGE))
                     .put("code_switching", false)
             )
+            // Par défaut, Gladia considère un énoncé terminé après 50 ms de
+            // silence (`endpointing`, défaut documenté 0,05 s) — pensé pour un
+            // callbot qui doit répondre vite, pas pour une vraie conversation :
+            // une simple respiration entre deux mots suffit à le déclencher, et
+            // le modèle clôt l'énoncé avec ce qu'il avait reconnu jusque-là,
+            // souvent un mot encore incomplet. Gladia recommande lui-même
+            // 0,3-0,5 s pour une conversation normale ; retenu plus haut encore
+            // ici, une voix âgée ou un proche qui parle lentement et
+            // délibérément marquant des pauses plus longues qu'une conversation
+            // ordinaire entre deux phrases. ENDPOINTING_SECONDS reste bien en
+            // dessous de SHORT_SILENCE_MS (RollingCaptionZone, 2 s) : ce
+            // réglage ne doit segmenter la reconnaissance que là où le repère
+            // visuel de silence, lui, ne se déclenche pas encore.
+            .put("endpointing", ENDPOINTING_SECONDS)
+            // Plafond dur, atteint même sans silence détecté (un proche qui
+            // parle longtemps sans s'arrêter) : défaut 5 s, bien trop court
+            // pour une explication un peu longue — Gladia recommande 30 s pour
+            // du sous-titrage, retenu ici pour la même raison.
+            .put("maximum_duration_without_endpointing", MAXIMUM_DURATION_WITHOUT_ENDPOINTING_SECONDS)
 
         val request = Request.Builder()
             .url(SESSION_URL)
@@ -292,6 +311,15 @@ class GladiaStreamingTranscriber(private val apiKey: String) : SpeechRecognizer 
          * de millisecondes, bien trop courts pour être envoyés tels quels.
          */
         const val MIN_CHUNK_BYTES = 3_200
+
+        /**
+         * Voir le commentaire sur requestSessionUrl : défaut Gladia 0,05 s,
+         * bien trop court pour une conversation réelle. Valeurs transmises en
+         * secondes (pas en millisecondes, contrairement à AssemblyAI) — c'est
+         * l'unité attendue par cette API.
+         */
+        const val ENDPOINTING_SECONDS = 0.8
+        const val MAXIMUM_DURATION_WITHOUT_ENDPOINTING_SECONDS = 30
 
         /**
          * Deux secondes à 16 kHz mono 16 bits : de quoi couvrir la
