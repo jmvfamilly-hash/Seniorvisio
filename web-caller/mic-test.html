@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Test micro — jetable</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; max-width: 560px; margin: 24px auto; padding: 0 16px; line-height: 1.5; }
+  button { font-size: 18px; padding: 12px 20px; margin: 12px 0; }
+  .ok { color: #2ecc71; font-weight: bold; }
+  .ko { color: #e74c3c; font-weight: bold; }
+  pre { background: #f4f4f4; padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+  h2 { font-size: 16px; margin-top: 28px; }
+</style>
+</head>
+<body>
+<h1>Test jetable — pas une page de l'app</h1>
+<p>
+  Sert à vérifier, sur votre appareil et votre navigateur réels, si on peut
+  ouvrir en même temps deux micros logiques — un comme pendant un appel, un
+  deuxième avec le traitement du son désactivé (pour une future
+  transcription de meilleure qualité) — et si le second obtient vraiment du
+  son brut, non retouché. Résultat affiché ci-dessous, rien n'est envoyé
+  nulle part. À supprimer une fois le test fait.
+</p>
+<button id="lancer">Lancer le test (demande l'accès au micro)</button>
+<div id="resultat"></div>
+
+<script>
+const sortie = document.getElementById("resultat");
+
+function ligne(texte, classe) {
+  const p = document.createElement("p");
+  if (classe) p.className = classe;
+  p.textContent = texte;
+  sortie.appendChild(p);
+}
+
+function decrireFlux(nom, settings, demande) {
+  if (!settings) { ligne(`${nom} : échec à l'ouverture.`, "ko"); return; }
+  const lignes = [`${nom} : ${settings.sampleRate} Hz, ${settings.channelCount} canal/canaux`];
+  for (const champ of ["echoCancellation", "noiseSuppression", "autoGainControl"]) {
+    const obtenu = settings[champ];
+    const voulu = demande[champ];
+    const bon = obtenu === voulu;
+    lignes.push(`  ${champ} — demandé ${voulu}, obtenu ${obtenu} ${bon ? "✅" : "⚠️ IGNORÉ PAR LE NAVIGATEUR"}`);
+  }
+  ligne(lignes.join("\n"));
+}
+
+document.getElementById("lancer").addEventListener("click", async () => {
+  sortie.innerHTML = "";
+  ligne("Test en cours…");
+  sortie.innerHTML = "";
+
+  const demandeA = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const demandeB = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+  let streamA = null, streamB = null;
+  let settingsA = null, settingsB = null;
+
+  try {
+    streamA = await navigator.mediaDevices.getUserMedia({ audio: demandeA });
+    settingsA = streamA.getAudioTracks()[0].getSettings();
+  } catch (e) {
+    ligne("Flux A (comme un appel) : échec — " + e, "ko");
+  }
+
+  try {
+    streamB = await navigator.mediaDevices.getUserMedia({ audio: demandeB });
+    settingsB = streamB.getAudioTracks()[0].getSettings();
+  } catch (e) {
+    ligne("Flux B (dédié transcription) : échec — " + e, "ko");
+  }
+
+  const deuxOuverts = !!(streamA && streamA.active && streamB && streamB.active);
+  ligne(
+    deuxOuverts
+      ? "✅ Les deux flux sont ouverts EN MÊME TEMPS."
+      : "⚠️ Impossible d'avoir les deux flux ouverts en même temps.",
+    deuxOuverts ? "ok" : "ko",
+  );
+
+  if (settingsA) decrireFlux("Flux A (comme un appel)", settingsA, demandeA);
+  if (settingsB) decrireFlux("Flux B (dédié transcription)", settingsB, demandeB);
+
+  if (streamB) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = ctx.createMediaStreamSource(streamB);
+      const processeur = ctx.createScriptProcessor(2048, 1, 1);
+      let blocs = 0;
+      let sonDetecte = false;
+      processeur.onaudioprocess = (évt) => {
+        blocs++;
+        const data = évt.inputBuffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) {
+          if (Math.abs(data[i]) > 0.001) { sonDetecte = true; break; }
+        }
+      };
+      source.connect(processeur);
+      processeur.connect(ctx.destination);
+      ligne("Parlez dans le micro pendant 3 secondes...");
+      await new Promise((r) => setTimeout(r, 3000));
+      processeur.disconnect();
+      source.disconnect();
+      await ctx.close();
+      ligne(
+        blocs > 0 && sonDetecte
+          ? `✅ Du son brut a bien été lu sur le flux B (${blocs} blocs, voix détectée).`
+          : `⚠️ Flux B ouvert mais aucun son détecté (${blocs} blocs reçus) — avez-vous parlé ?`,
+        blocs > 0 && sonDetecte ? "ok" : "ko",
+      );
+    } catch (e) {
+      ligne("Lecture du son brut sur le flux B : échec — " + e, "ko");
+    }
+  }
+
+  if (streamA) streamA.getTracks().forEach((t) => t.stop());
+  if (streamB) streamB.getTracks().forEach((t) => t.stop());
+});
+</script>
+</body>
+</html>
