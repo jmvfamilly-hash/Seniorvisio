@@ -55,6 +55,15 @@ class RealCallEngine extends CallEngine {
     this._cadrageAppliqueCb = null;
     this._dernierCadrageApplique = null;
     this._lastCaptionDebugMessage = null;
+    // Jeton/URL à utiliser pour transcrire ici, dans ce navigateur, la voix
+    // de l'aidant (voir docs/architecture-transcription-pwa.md,
+    // TranscriptionPwaMint côté tablette) — jamais la clé API elle-même.
+    // Republié par la tablette à chaque renouvellement (AssemblyAI, toutes
+    // les ~8 minutes) MÊME si une connexion reste ouverte : c'est au module
+    // transcription-pwa.js de décider s'il doit agir ou seulement mémoriser
+    // la valeur la plus fraîche pour une éventuelle reconnexion.
+    this._transcriptionPwaSessionCb = null;
+    this._lastTranscriptionPwaSessionKey = null;
     this._hasNotifiedConnected = false;
     this._hasReportedCalleeError = false;
     // Incrémenté à chaque nouvel appel et à chaque annulation (voir
@@ -419,6 +428,42 @@ class RealCallEngine extends CallEngine {
    * maintenant. Voir CallSignalingClient.publierCadrageAppliqué.
    */
   onCadrageApplique(callback) { this._cadrageAppliqueCb = callback; }
+
+  /**
+   * callback({ moteur, valeur, expireAtMs }) — ce que la tablette vient de
+   * publier pour que ce navigateur transcrive lui-même la voix de l'aidant
+   * (voir docs/architecture-transcription-pwa.md). moteur vide : la
+   * tablette vient de couper la fonction (sous-titres décochés, bascule
+   * micro→pièce, ou fin d'appel, voir _teardown) — fermer toute connexion
+   * en cours.
+   */
+  onTranscriptionPwaSession(callback) { this._transcriptionPwaSessionCb = callback; }
+
+  /**
+   * Le texte que ce navigateur vient de transcrire lui-même ici, provisoire
+   * ou clos — relayé tel quel par la tablette vers le bandeau de
+   * sous-titres de Jean (voir docs/architecture-transcription-pwa.md).
+   */
+  async publierTranscriptionPwaTexte(texte, estFinal) {
+    return this._envoyerConsigne("transcription PWA (texte)", {
+      transcriptionPwaTexte: texte,
+      transcriptionPwaFinal: !!estFinal,
+    });
+  }
+
+  /**
+   * L'état RÉEL de la connexion de ce navigateur au service de
+   * reconnaissance — pas si les sous-titres sont cochés. La tablette s'en
+   * sert pour compter le temps facturé, parce qu'elle ne voit plus l'audio
+   * ni la session elle-même une fois le jeton/l'URL remis ici (voir
+   * UsageStats côté tablette) : compter sur la seule demande facturerait du
+   * temps même si la connexion n'a en réalité jamais abouti.
+   */
+  async publierTranscriptionPwaConnectee(connectee) {
+    return this._envoyerConsigne("transcription PWA (connexion)", {
+      transcriptionPwaConnectee: !!connectee,
+    });
+  }
 
   async startCall(targetId, callerName, initialSettings = {}) {
     // Capturé au tout début : si cancelCall() est appelé pendant que cette
@@ -786,6 +831,20 @@ class RealCallEngine extends CallEngine {
       if (data.navigationWebApercuBase64 && data.navigationWebApercuBase64 !== this._lastNavWebApercu) {
         this._lastNavWebApercu = data.navigationWebApercuBase64;
         this._navWebApercuCb && this._navWebApercuCb(data.navigationWebApercuBase64);
+      }
+      // Jeton/URL de transcription PWA (voir TranscriptionPwaMint côté
+      // tablette, docs/architecture-transcription-pwa.md) : republié à
+      // chaque renouvellement même si la connexion en cours reste ouverte
+      // (AssemblyAI, ~8 min) — transcription-pwa.js décide seul s'il doit
+      // agir ou seulement mémoriser la valeur la plus fraîche.
+      const transcriptionPwaKey = `${data.transcriptionPwaMoteur || ""}|${data.transcriptionPwaValeur || ""}|${data.transcriptionPwaExpireAtMs || 0}`;
+      if (transcriptionPwaKey !== this._lastTranscriptionPwaSessionKey) {
+        this._lastTranscriptionPwaSessionKey = transcriptionPwaKey;
+        this._transcriptionPwaSessionCb && this._transcriptionPwaSessionCb({
+          moteur: data.transcriptionPwaMoteur || "",
+          valeur: data.transcriptionPwaValeur || "",
+          expireAtMs: data.transcriptionPwaExpireAtMs || 0,
+        });
       }
       if (data.calleeErrorMessage && !this._hasReportedCalleeError) {
         this._hasReportedCalleeError = true;
@@ -1354,6 +1413,15 @@ class RealCallEngine extends CallEngine {
     this._unsubscribeCallDoc = null;
     if (this._unsubscribeCalleeCandidates) this._unsubscribeCalleeCandidates();
     this._unsubscribeCalleeCandidates = null;
+    // Défensif : la tablette ne republie pas forcément un moteur vide à la
+    // fin de l'appel (son propre cleanup() arrête le mint sans repasser par
+    // gérerTranscriptionPwa, voir core/WebRtcCallEngine.kt) — sans ce signal
+    // synthétique, transcription-pwa.js garderait son micro et sa connexion
+    // ouverts après que l'appel s'est terminé ici.
+    if (this._lastTranscriptionPwaSessionKey !== null) {
+      this._lastTranscriptionPwaSessionKey = null;
+      this._transcriptionPwaSessionCb && this._transcriptionPwaSessionCb({ moteur: "", valeur: "", expireAtMs: 0 });
+    }
     if (this._localStream) this._localStream.getTracks().forEach((track) => track.stop());
     this._localStream = null;
     if (this._pc) this._pc.close();
