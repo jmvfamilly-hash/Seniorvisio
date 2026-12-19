@@ -1088,3 +1088,67 @@ seulement) la variation de taille du repère de silence, et il faudra une
 observation plus précise (vidéo de l'écran pendant plusieurs silences
 d'affilée, pour voir si le décalage grandit à CHAQUE silence ou seulement
 après un certain nombre accumulé) pour la localiser.
+
+## 19/12 (suite) : vidéo fournie, décalage expliqué + mots manquants (ASR)
+
+**Vidéo de l'écran envoyée par l'utilisateur** (appel réel, sous-titres
+visibles) : *« On a la deux problèmes le décalage léger et progressif de
+la seconde ligne et surtout beaucoup de mot dits qui ne sont pas
+transcrit. Remarque par ailleurs ca ce passe mieux quant on parle vite que
+lentement pour la qualité de la traduction »*. Analyse faite en extrayant
+des images de la vidéo (ffmpeg) plutôt qu'en devinant à l'aveugle.
+
+**Décalage** : confirmé visuellement — un reste de ligne déjà censée être
+sortie du haut (quelques pixels, les bas de lettres d'une ligne précédente)
+restait visible en haut de la zone, de façon STABLE sur plusieurs secondes
+(pas une image de transition normale du défilement). Présent uniquement
+quand une ligne doit être cachée par défilement, absent quand tout le
+texte tient déjà dans les 2 lignes visibles (comparaison de deux images de
+la même vidéo, l'une avec le défaut, l'une sans, dans les deux mêmes
+conditions de prise de vue). Hypothèse retenue : juste après un nouveau
+texte qui agrandit le contenu (typiquement une nouvelle ligne forcée après
+un silence long), le ScrollView peut encore s'appuyer sur l'ANCIENNE
+hauteur de son contenu — la mesure/mise en page qui en tient compte est
+asynchrone, pas instantanée — et refuser un défilement pourtant légitime.
+`CaptionScrollAnimator` abandonnait dès la toute première image où le
+défilement semblait bloqué, sans jamais réessayer une fois la vraie
+hauteur disponible. Corrigé : tolère une dizaine d'images (~160 ms)
+avant de conclure qu'il n'y a vraiment rien de plus à montrer. Commit
+`9e56e05`, branche `claude/android-apk-debug-build-d3zwgj`.
+
+**Mots manquants, pire en parlant lentement** : aucun des deux moteurs de
+transcription n'était réglé pour tolérer les pauses d'une voix âgée ou
+d'un proche qui parle lentement et délibérément.
+- **Gladia** (moteur principal, voir `TranscriptionPwaMint`/
+  `GladiaStreamingTranscriber`) clôt un énoncé après seulement **50 ms**
+  de silence par défaut (`endpointing`, documentation Gladia) — pensé pour
+  un callbot qui doit répondre vite, pas pour une conversation ; le modèle
+  clôt alors l'énoncé avec ce qu'il avait reconnu jusque-là, souvent un
+  mot encore incomplet. Gladia recommande elle-même 0,3-0,5 s pour une
+  conversation normale ; retenu à **0,8 s** ici (population plus lente que
+  la moyenne). Plafond dur (`maximum_duration_without_endpointing`, défaut
+  5 s) remonté à **30 s** pour ne pas couper une explication un peu
+  longue.
+- **AssemblyAI** (moteur de secours) peut clore un tour par détection de
+  confiance avant même d'atteindre un silence franc
+  (`end_of_turn_confidence_threshold`) — désactivé (valeur 1, bascule sur
+  silence seul) au profit d'un silence minimum/plafond explicite
+  (`min_turn_silence`=1000 ms / `max_turn_silence`=2000 ms, ce dernier
+  aligné sur `SHORT_SILENCE_MS` de `RollingCaptionZone`).
+
+**Vérifié par CI, les deux au vert** :
+- Android (`claude/android-apk-debug-build-d3zwgj`, commits `9e56e05` puis
+  `aa6fb02`) : build validation `val159`, run `50515136034`, succès —
+  `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-50515136034/seniorvisio-validation-val159.apk`
+- PWA (`validation`, commit `af95b59`, même réglage AssemblyAI côté
+  `transcription-pwa.js` — Gladia y est déjà couvert par le mint côté
+  tablette) : déploiement `seniorvisio-test`, run `50515213509`, succès —
+  `https://seniorvisio-test.web.app`
+
+**Reste à confirmer en réel** : les deux symptômes demandent un nouvel
+appel avec des silences et un débit lent délibéré (le déclencheur que
+l'utilisateur a identifié). Incertitude assumée sur les valeurs
+d'`endpointing`/`min_turn_silence`/`max_turn_silence` : la documentation
+des deux fournisseurs est elle-même changeante selon les versions de
+modèle — à ajuster si le symptôme persiste ou si le texte devient trop
+lent à apparaître (compromis latence/complétude).
