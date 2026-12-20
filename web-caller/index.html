@@ -716,6 +716,7 @@
             <option value="auto">Automatique — Gladia, secours AssemblyAI</option>
             <option value="gladia">Forcer Gladia (payant)</option>
             <option value="assemblyai">Forcer AssemblyAI (payant)</option>
+            <option value="navigateur">Reconnaissance du navigateur (gratuite, expérimentale)</option>
           </select>
           <p class="hint">
             La reconnaissance d'Android ne figure pas dans cette liste : son
@@ -724,6 +725,16 @@
             en premier ; si sa clé manque ou que son plafond mensuel est
             atteint, AssemblyAI prend le relais — pour le moment, le temps de
             comparer les deux services. Aucun des deux n'est gratuit.
+          </p>
+          <p class="hint">
+            ⚠️ La reconnaissance du navigateur, elle, est gratuite — mais pas
+            un troisième service comparable aux deux premiers : c'est l'API
+            native de l'appareil de l'aidant (Chrome essentiellement), jamais
+            choisie automatiquement même en « Automatique » ci-dessus. Absente
+            de Safari/iOS (aucun repli : l'appel reste sans sous-titres côté
+            aidant si c'est son navigateur) et pas encore vérifiée en pratique
+            pendant un vrai appel sur ce projet. À essayer, pas à laisser par
+            défaut.
           </p>
           <!-- Vide par défaut : ne sert plus qu'à signaler un réglage non
                transmis (voir app.js, writeDeviceSetting). Il n'y a plus de

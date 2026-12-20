@@ -26,6 +26,23 @@
  * intacte, et le second flux reçoit du son réel, y compris sur Android/
  * Chrome où l'ancienne tentative (API SpeechRecognition du navigateur,
  * jamais utilisée ici) s'était heurtée à un micro accaparé par l'appel.
+ *
+ * ═══ MOTEUR "navigateur" : EN DEHORS DE CE SCHÉMA, DÉLIBÉRÉMENT ═══
+ *
+ * Choix explicite de l'administrateur seulement (voir TranscriptionEngineChoice.
+ * NAVIGATEUR), jamais via AUTO : la reconnaissance native du navigateur
+ * (SpeechRecognition / webkitSpeechRecognition) gère SON PROPRE micro en
+ * interne — impossible de lui donner le flux dédié ci-dessus — donc ce
+ * moteur-ci n'ouvre ni second getUserMedia, ni AudioWorklet, ni WebSocket
+ * (voir démarrerNavigateur). Gratuite, mais deux réserves non levées : absente
+ * de Safari/iOS (aucun repli automatique, voir démarrerNavigateur), et jamais
+ * vérifiée en pratique pendant un appel WebRTC réel sur ce projet — la seule
+ * tentative connue avec l'API SpeechRecognition (voir paragraphe ci-dessus)
+ * datait d'avant l'architecture à flux dédié et avait été abandonnée pour
+ * micro accaparé ; cette fois le flux de l'appel ne passe plus du tout par
+ * getUserMedia côté aidant (voir WebRtcCallEngine.gérerTranscriptionPwa côté
+ * tablette), donc le risque est probablement moindre, mais ça reste une
+ * hypothèse à confirmer sur un vrai appareil, pas un fait vérifié.
  */
 (function () {
   // ---- Constantes, mêmes valeurs que côté Android (Pcm16, les deux
@@ -206,6 +223,7 @@ registerProcessor("transcription-pwa-processor", TranscriptionPwaProcessor);
   let contexteAudio = null;
   let nœudWorklet = null;
   let socket = null;
+  let reconnaissanceNavigateur = null; // instance SpeechRecognition en cours, moteur "navigateur" seulement
   let moteurActuel = "";
   let dernièreSession = null; // { moteur, valeur, expireAtMs } le plus récent connu, même pendant une connexion déjà ouverte
   let connexionEnCours = false; // une tentative/connexion nous appartient, du premier getUserMedia à l'arrêt complet
@@ -394,7 +412,82 @@ registerProcessor("transcription-pwa-processor", TranscriptionPwaProcessor);
     }
   }
 
+  /**
+   * Démarre la reconnaissance native du navigateur — voir le commentaire de
+   * tête, §"navigateur". Aucun getUserMedia/AudioWorklet/WebSocket ici :
+   * l'API gère tout elle-même, y compris son propre micro.
+   */
+  function démarrerNavigateur() {
+    if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
+      console.error("[TranscriptionPwa] reconnaissance du navigateur indisponible (absente de Safari/iOS notamment) — transcription PWA inactive pour cet appel.");
+      return;
+    }
+    connexionEnCours = true;
+    fermetureVoulue = false;
+    moteurActuel = "navigateur";
+    lancerReconnaissanceNavigateur();
+  }
+
+  /**
+   * Un énoncé à la fois : Chrome referme la reconnaissance après chaque
+   * phrase, et aussi après quelques secondes de silence, MÊME en
+   * continuous=true (quirk documenté, pas une erreur) — onend relance donc
+   * aussitôt, tant que l'arrêt n'est pas voulu par nous (fermetureVoulue).
+   */
+  function lancerReconnaissanceNavigateur() {
+    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const r = new Ctor();
+    reconnaissanceNavigateur = r;
+    r.lang = "fr-FR";
+    r.continuous = true;
+    r.interimResults = true;
+    r.onstart = () => signalerConnectée(true);
+    r.onresult = (évt) => {
+      for (let i = évt.resultIndex; i < évt.results.length; i++) {
+        const résultat = évt.results[i];
+        const texte = résultat[0] && résultat[0].transcript;
+        if (typeof texte === "string" && texte.trim()) republierTexte(texte, !!résultat.isFinal);
+      }
+    };
+    r.onerror = (évt) => {
+      console.warn("[TranscriptionPwa] erreur reconnaissance navigateur :", évt.error);
+      if (évt.error === "not-allowed" || évt.error === "service-not-allowed") {
+        // Micro refusé : s'acharner redemanderait la permission en boucle,
+        // bien pire que de rester muet pour cet appel.
+        console.error("[TranscriptionPwa] micro refusé pour la reconnaissance du navigateur — transcription PWA arrêtée pour cet appel.");
+        fermetureVoulue = true;
+      }
+    };
+    r.onend = () => {
+      signalerConnectée(false);
+      if (fermetureVoulue || !connexionEnCours || moteurActuel !== "navigateur") return;
+      setTimeout(() => {
+        if (fermetureVoulue || !connexionEnCours || moteurActuel !== "navigateur") return;
+        lancerReconnaissanceNavigateur();
+      }, 200);
+    };
+    try {
+      r.start();
+    } catch (e) {
+      console.warn("[TranscriptionPwa] reconnaissance navigateur : échec du démarrage :", e);
+    }
+  }
+
+  function arrêterNavigateur() {
+    if (reconnaissanceNavigateur) {
+      try { reconnaissanceNavigateur.stop(); } catch (e) {}
+    }
+    reconnaissanceNavigateur = null;
+    signalerConnectée(false);
+    moteurActuel = "";
+    connexionEnCours = false;
+  }
+
   async function démarrer(session) {
+    if (session.moteur === "navigateur") {
+      démarrerNavigateur();
+      return;
+    }
     if (!AUDIO_WORKLET_SUPPORTE) {
       console.error("[TranscriptionPwa] AudioWorklet indisponible dans ce navigateur — transcription PWA inactive pour cet appel.");
       return;
@@ -440,6 +533,10 @@ registerProcessor("transcription-pwa-processor", TranscriptionPwaProcessor);
 
   function arrêter() {
     fermetureVoulue = true;
+    if (moteurActuel === "navigateur") {
+      arrêterNavigateur();
+      return;
+    }
     if (socket) {
       const message = messageTerminaison(moteurActuel);
       // Annonce la fin plutôt que de couper net : sans elle, le service
