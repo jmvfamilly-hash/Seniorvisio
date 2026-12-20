@@ -1152,3 +1152,48 @@ d'`endpointing`/`min_turn_silence`/`max_turn_silence` : la documentation
 des deux fournisseurs est elle-même changeante selon les versions de
 modèle — à ajuster si le symptôme persiste ou si le texte devient trop
 lent à apparaître (compromis latence/complétude).
+
+## 20/12 : moteur "navigateur" (Google natif, gratuit) ajouté en option
+
+**Nouveau symptôme signalé** : *« La transcription est toujours très
+imprécise, elle invente (par exemple 1 2 3 devient 1 2 3 4 5 6 7 8 9 10).
+Peux t'on essayer la transcription native google a la place »*. L'exemple
+donné est une hallucination classique des modèles Whisper (répétition qui
+s'emballe) — cohérent avec Gladia, qui est un modèle Whisper (voir
+`SpeechHallucinations.kt`). Deux façons concrètes d'essayer un moteur
+Google à la place : l'API gratuite du navigateur (Chrome, affaire de
+quelques lignes mais limitée) ou Google Cloud Speech-to-Text (nouveau
+moteur payant, gros chantier). Question posée à l'utilisateur, qui a
+choisi l'API gratuite du navigateur.
+
+**Ajouté comme option explicite, jamais automatique** :
+`TranscriptionEngineChoice.NAVIGATEUR` (`UsageStats`, `TranscriptionPwaMint`,
+`WebRtcCallEngine.gérerTranscriptionPwa` adaptés en conséquence côté
+tablette — ce moteur ne mint rien, aucun jeton/URL à produire, donc rien
+à renouveler non plus). Côté PWA, `transcription-pwa.js` gagne une
+branche entièrement différente : `SpeechRecognition`/
+`webkitSpeechRecognition` gère SON PROPRE micro, donc impossible de lui
+donner le flux dédié construit pour Gladia/AssemblyAI (getUserMedia +
+AudioWorklet + WebSocket) — cette branche-là est intégralement court-
+circuitée. Redémarre automatiquement après chaque énoncé et après
+quelques secondes de silence (comportement documenté de l'API, même en
+`continuous=true`, pas une coupure à traiter comme celle d'un WebSocket).
+Nouvelle option dans le sélecteur de moteur d'appel du PWA admin
+(`index.html`), avec un avertissement explicite.
+
+**Deux réserves assumées, non levées** :
+- Absente de Safari/iOS, sans repli automatique — choisie là-bas, l'appel
+  reste sans sous-titres côté aidant.
+- Jamais vérifiée en pratique pendant un appel WebRTC réel sur ce projet.
+  Une tentative antérieure avec cette même API avait été abandonnée pour
+  micro accaparé par l'appel — mais c'était avant l'architecture à flux
+  dédié actuelle, où le flux de l'appel côté aidant ne passe plus du tout
+  par `getUserMedia`. Le risque est probablement moindre qu'alors, sans
+  être vérifié : à tester prudemment, pas à adopter par défaut.
+
+**Vérifié par CI, les deux au vert** :
+- Android (`claude/android-apk-debug-build-d3zwgj`, commit `e96027b`) :
+  build validation `val160`, run `50650244251`, succès —
+  `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-50650244251/seniorvisio-validation-val160.apk`
+- PWA (`validation`, commit `4211288`) : déploiement `seniorvisio-test`,
+  run `50650239892`, succès — `https://seniorvisio-test.web.app`
