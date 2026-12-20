@@ -545,10 +545,17 @@ class WebRtcCallEngine(private val context: Context) : CallEngine {
                     continue
                 }
                 lastMintedEngineForUsage = UsageStats.engineFor(
-                    if (session.moteur == "gladia") TranscriptionEngineChoice.GLADIA else TranscriptionEngineChoice.ASSEMBLYAI
+                    when (session.moteur) {
+                        "gladia" -> TranscriptionEngineChoice.GLADIA
+                        "navigateur" -> TranscriptionEngineChoice.NAVIGATEUR
+                        else -> TranscriptionEngineChoice.ASSEMBLYAI
+                    }
                 )
                 signaling.publierSessionTranscriptionPwa(id, session)
-                if (session.moteur == "gladia") break
+                // Gladia : une session, pas de jeton à renouveler. Navigateur :
+                // rien n'a été minté, rien à renouveler non plus (voir
+                // TranscriptionPwaMint.mint).
+                if (session.moteur == "gladia" || session.moteur == "navigateur") break
                 val attenteMs = (session.expireAtMs - System.currentTimeMillis() - MARGE_RENOUVELLEMENT_MS)
                     .coerceAtLeast(1_000L)
                 try {

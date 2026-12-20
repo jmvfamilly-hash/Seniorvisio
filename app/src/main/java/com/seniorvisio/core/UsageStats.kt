@@ -37,6 +37,7 @@ object UsageStats {
     const val ENGINE_ASSEMBLYAI = "assemblyai"
     const val ENGINE_ANDROID = "android"
     const val ENGINE_GLADIA = "gladia"
+    const val ENGINE_NAVIGATEUR = "navigateur"
 
     /**
      * Le nom de compteur d'un moteur donné.
@@ -52,6 +53,7 @@ object UsageStats {
         TranscriptionEngineChoice.GLADIA, TranscriptionEngineChoice.AUTO -> ENGINE_GLADIA
         TranscriptionEngineChoice.ANDROID -> ENGINE_ANDROID
         TranscriptionEngineChoice.ASSEMBLYAI -> ENGINE_ASSEMBLYAI
+        TranscriptionEngineChoice.NAVIGATEUR -> ENGINE_NAVIGATEUR
     }
 
     /**

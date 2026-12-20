@@ -16,8 +16,10 @@ import java.util.concurrent.TimeUnit
  * jamais.
  *
  * [valeur] est un jeton temporaire pour AssemblyAI (le PWA complète l'URL de
- * connexion lui-même, voir web-caller/transcription-pwa.js) ou une URL de
- * session Gladia déjà prête à l'emploi (rien à y ajouter).
+ * connexion lui-même, voir web-caller/transcription-pwa.js), une URL de
+ * session Gladia déjà prête à l'emploi (rien à y ajouter), ou vide pour le
+ * navigateur (rien à transmettre : sa reconnaissance tourne en local, sans
+ * connexion réseau à ouvrir).
  */
 data class SessionTranscriptionPwa(
     val moteur: String,
@@ -68,6 +70,17 @@ object TranscriptionPwaMint {
 
     fun mint(context: Context, wanted: TranscriptionEngineChoice, onIndisponible: (String) -> Unit = {}): SessionTranscriptionPwa? {
         var wanted = wanted
+        // Rien à minter : la reconnaissance du navigateur tourne entièrement
+        // en local chez l'aidant (voir web-caller/transcription-pwa.js), sans
+        // clé ni jeton. Volontairement en dehors de la chaîne de secours
+        // Gladia/AssemblyAI ci-dessous — un choix explicite, jamais une
+        // retombée silencieuse d'AUTO (voir TranscriptionEngineChoice.
+        // NAVIGATEUR). [valeur] vide, [expireAtMs] sans portée : rien à
+        // renouveler (voir WebRtcCallEngine.gérerTranscriptionPwa, qui arrête
+        // la boucle de mint dès ce moteur reçu, comme pour Gladia).
+        if (wanted == TranscriptionEngineChoice.NAVIGATEUR) {
+            return SessionTranscriptionPwa("navigateur", "", Long.MAX_VALUE)
+        }
         if (wanted == TranscriptionEngineChoice.ANDROID) {
             onIndisponible("la reconnaissance Android n'écoute que le micro : impossible sur un appel, Gladia à la place")
             wanted = TranscriptionEngineChoice.GLADIA

@@ -57,7 +57,21 @@ enum class TranscriptionEngineChoice(
      * flux audio — choisie pour un appel, le moteur le signale et retombe
      * sur Gladia (voir TranscriptionEngine.createRecognizerFor).
      */
-    ANDROID("android", "Reconnaissance Android (pièce seulement)");
+    ANDROID("android", "Reconnaissance Android (pièce seulement)"),
+
+    /**
+     * La reconnaissance vocale native du navigateur de l'aidant
+     * (SpeechRecognition / webkitSpeechRecognition), pour un appel
+     * uniquement — voir TranscriptionPwaMint.mint,
+     * web-caller/transcription-pwa.js. Gratuite (aucun jeton à minter,
+     * aucun appel réseau côté tablette) mais absente de Safari/iOS (aucun
+     * repli automatique : le PWA le signale et l'appel reste sans
+     * sous-titres côté aidant si ce navigateur est choisi là-bas) et non
+     * éprouvée en pratique pendant un appel WebRTC réel — jamais incluse
+     * dans AUTO pour cette raison, seulement choisissable explicitement
+     * par l'administrateur.
+     */
+    NAVIGATEUR("navigateur", "Reconnaissance du navigateur (gratuite, Chrome seulement, expérimentale)");
 
     companion object {
         fun fromRemoteValue(value: String?): TranscriptionEngineChoice? =
