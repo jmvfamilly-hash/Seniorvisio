@@ -1275,3 +1275,38 @@ corriger la mauvaise chose une troisième fois.
 
 **Vérifié par CI** : PWA (`validation`, commit `218b6d7`) : déploiement
 `seniorvisio-test`, run `50815719936`, succès.
+
+**Clarifié : c'est bien l'écran de Jean, photo à l'appui** (texte parlé
+« ça fonctionne, ça fonctionne » affiché en énorme, illisible). Moteur
+confirmé : « navigateur ». Fait important obtenu en clarifiant : *« Juste
+avant la tablette a été en portrait puis repassé en paysage »*.
+
+Vérifié dans le code que `fitTextToVisibleLines` (RollingCaptionZone.kt)
+ne dépend QUE de la hauteur de la zone, jamais de la quantité de texte —
+donc pas un effet du moteur « navigateur » ni du texte court en lui-même.
+En revanche, `IncomingCallActivity` déclare
+`configChanges="orientation|..."` dans le manifeste : l'activité d'appel
+SURVIT à une rotation, donc la taille de police en cours (calculée pour
+l'orientation précédente) est conservée telle quelle d'une orientation à
+l'autre plutôt que d'être recalculée à neuf à chaque fois. Portrait puis
+retour paysage : si l'un des deux évènements de mise en page n'a pas
+recalé correctement, une police bien trop grande (calibrée pour la zone,
+bien plus haute, de l'orientation portrait) peut rester affichée en
+paysage.
+
+Corrigé — probablement, pas vérifié sur appareil (rotation non
+reproductible dans cet environnement) : `reveal()` réaffirme maintenant la
+bonne taille de police dès que la bande réapparaît, plutôt que de
+compter uniquement sur l'évènement de rotation pour la recaler. Commit
+`f28337f`, branche `claude/android-apk-debug-build-d3zwgj`.
+
+**Vérifié par CI** : build validation `val161`, run `50817897951`, succès
+— `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-50817897951/seniorvisio-validation-val161.apk`
+
+**Toujours sans réponse** : pourquoi la reconnaissance du navigateur ne
+produit rigoureusement rien sur le téléphone Android de l'aidant (alors
+qu'elle fonctionne sur iPad, et que le test photographié ci-dessus montre
+qu'elle a bien fonctionné depuis un autre appareil). Le diagnostic ajouté
+plus haut (panneau admin, ligne « 🧪 Reconnaissance du navigateur ») n'a
+pas encore été consulté par l'utilisateur — seule piste restante sans
+accès physique à l'appareil.
