@@ -34,15 +34,20 @@
  * (SpeechRecognition / webkitSpeechRecognition) gère SON PROPRE micro en
  * interne — impossible de lui donner le flux dédié ci-dessus — donc ce
  * moteur-ci n'ouvre ni second getUserMedia, ni AudioWorklet, ni WebSocket
- * (voir démarrerNavigateur). Gratuite, mais deux réserves non levées : absente
- * de Safari/iOS (aucun repli automatique, voir démarrerNavigateur), et jamais
- * vérifiée en pratique pendant un appel WebRTC réel sur ce projet — la seule
- * tentative connue avec l'API SpeechRecognition (voir paragraphe ci-dessus)
- * datait d'avant l'architecture à flux dédié et avait été abandonnée pour
- * micro accaparé ; cette fois le flux de l'appel ne passe plus du tout par
- * getUserMedia côté aidant (voir WebRtcCallEngine.gérerTranscriptionPwa côté
- * tablette), donc le risque est probablement moindre, mais ça reste une
- * hypothèse à confirmer sur un vrai appareil, pas un fait vérifié.
+ * (voir démarrerNavigateur). Gratuite. Confirmée fonctionnelle sur iPad/
+ * Safari en situation réelle (contrairement à une première hypothèse écrite
+ * ici qui la disait absente de Safari/iOS — fausse, corrigée après un test
+ * réel). Un premier essai sur Android/Chrome, lui, n'a rien donné du tout —
+ * cause identifiée : continuous=true, qui cesse d'émettre le moindre
+ * évènement sur Android après le premier énoncé (voir
+ * lancerReconnaissanceNavigateur) ; corrigé, pas encore revérifié sur
+ * l'appareil qui a montré le problème. La seule tentative antérieure avec
+ * l'API SpeechRecognition (voir paragraphe ci-dessus) datait d'avant
+ * l'architecture à flux dédié et avait été abandonnée pour micro accaparé ;
+ * cette fois le flux de l'appel ne passe plus du tout par getUserMedia côté
+ * aidant (voir WebRtcCallEngine.gérerTranscriptionPwa côté tablette), donc
+ * ce n'était probablement pas la cause ici — mais ça reste à surveiller si
+ * le nouveau test échoue à nouveau.
  */
 (function () {
   // ---- Constantes, mêmes valeurs que côté Android (Pcm16, les deux
@@ -419,7 +424,7 @@ registerProcessor("transcription-pwa-processor", TranscriptionPwaProcessor);
    */
   function démarrerNavigateur() {
     if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
-      console.error("[TranscriptionPwa] reconnaissance du navigateur indisponible (absente de Safari/iOS notamment) — transcription PWA inactive pour cet appel.");
+      console.error("[TranscriptionPwa] reconnaissance du navigateur indisponible dans ce navigateur — transcription PWA inactive pour cet appel.");
       return;
     }
     connexionEnCours = true;
@@ -429,17 +434,28 @@ registerProcessor("transcription-pwa-processor", TranscriptionPwaProcessor);
   }
 
   /**
-   * Un énoncé à la fois : Chrome referme la reconnaissance après chaque
-   * phrase, et aussi après quelques secondes de silence, MÊME en
-   * continuous=true (quirk documenté, pas une erreur) — onend relance donc
-   * aussitôt, tant que l'arrêt n'est pas voulu par nous (fermetureVoulue).
+   * Un énoncé à la fois, continuous=false volontairement — PAS true.
+   *
+   * Constaté sur appareil réel : fonctionne sur iPad/Safari mais rien du
+   * tout sur Android/Chrome avec continuous=true (aucun texte, aucune
+   * erreur visible). Plusieurs sources indépendantes (forums, liste de
+   * diffusion W3C, utilisateurs de bibliothèques tierces) rapportent le
+   * même blocage sur Android Chrome : continuous=true cesse d'émettre le
+   * moindre évènement après le tout premier énoncé, sans erreur. Safari
+   * n'a pas ce défaut (implémentation différente). On recrée le même effet
+   * « une phrase à la fois » nous-mêmes, à la main, via onend qui relance
+   * — ce que Chrome fait de toute façon tout seul après chaque phrase même
+   * en continuous=true (voir l'ancien commentaire ici), donc continuous=
+   * false ne change rien pour l'usage normal, seulement pour ce blocage
+   * Android. Pas vérifié à nouveau sur le même appareil au moment
+   * d'écrire ceci — à confirmer par un nouveau test.
    */
   function lancerReconnaissanceNavigateur() {
     const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
     const r = new Ctor();
     reconnaissanceNavigateur = r;
     r.lang = "fr-FR";
-    r.continuous = true;
+    r.continuous = false;
     r.interimResults = true;
     r.onstart = () => signalerConnectée(true);
     r.onresult = (évt) => {
