@@ -1226,3 +1226,52 @@ aucun changement de comportement, pas de nouvel APK nécessaire).
 **Pas encore revérifié sur l'appareil Android qui a montré le problème** —
 à confirmer par un nouveau test avant de considérer ce moteur fiable sur
 Android.
+
+**Retesté, `continuous=false` insuffisant** : *« Toujours rien sur android.
+Sur ipad la dynamique de la fenêtre pwa est différente d'avant. C'est à
+dire que l'historique des paroles n'est plus retenu côté pwa. Côté
+androïde la police est très grosse est écrase les mots déjà présent dans
+la bande de transcription. Y a-t-il un autre moteur ou mécanisme côté
+android »*.
+
+Deux choses distinguées et traitées différemment :
+
+1. **Régression iPad identifiée et corrigée** : en passant à
+   `continuous=false`, chaque énoncé est désormais une toute nouvelle
+   session `SpeechRecognition` — et il est apparu qu'un énoncé peut se
+   terminer (`onend`) sans qu'aucun de ses résultats n'ait jamais porté
+   `isFinal=true`, selon l'appareil. Sans filet, ce texte ne rejoignait
+   jamais `committed` côté tablette (`RollingCaptionZone.submit`) : chaque
+   nouvel énoncé effaçait le précédent au lieu de s'accumuler — exactement
+   « l'historique n'est plus retenu ». Corrigé : `onend` force maintenant
+   la finalisation du dernier texte vu si elle n'a pas déjà eu lieu
+   (`transcription-pwa.js`).
+2. **Panne Android toujours non comprise** — deux hypothèses déjà
+   essayées (API absente supposée sur Safari : fausse ; blocage
+   `continuous=true` documenté sur Android Chrome : corrigé mais
+   insuffisant, puisque « toujours rien »). Sans accès à un appareil
+   Android réel ni à sa console, deviner une troisième fois n'aurait pas
+   de valeur. Ajouté à la place : un diagnostic visible — ce moteur
+   n'avait aucun canal de debug vers la tablette (rien n'est minté pour
+   lui, voir `TranscriptionPwaMint.mint`), donc ses pannes (API absente,
+   échec de démarrage, erreur de reconnaissance hors `no-speech`/
+   `aborted`) étaient invisibles en dehors de la console du navigateur.
+   Écrites maintenant en `localStorage` et affichées dans le panneau admin
+   du PWA (nouvelle ligne « 🧪 Reconnaissance du navigateur »,
+   `app.js`/`transcription-pwa.js`) — à lire après un nouvel essai sur le
+   même téléphone Android, pour savoir enfin ce qui s'y passe réellement.
+
+La question posée (« un autre moteur ou mécanisme côté android ? ») reste
+sans réponse différente de l'existant : pour Android, la seule
+alternative qui fonctionne aujourd'hui reste Gladia/AssemblyAI (déjà
+réglés pour tolérer les silences, voir plus haut) — aucun autre mécanisme
+gratuit/local n'est construit dans ce projet.
+
+Pas encore clarifié : le signalement « la police est très grosse et
+écrase les mots... côté androïde » — ambigu entre l'écran de Jean (sa
+tablette Android) et l'affichage miroir du PWA ouvert sur un téléphone
+Android ; question posée à l'utilisateur avant d'y toucher, pour ne pas
+corriger la mauvaise chose une troisième fois.
+
+**Vérifié par CI** : PWA (`validation`, commit `218b6d7`) : déploiement
+`seniorvisio-test`, run `50815719936`, succès.
