@@ -270,6 +270,22 @@ registerProcessor("transcription-pwa-processor", TranscriptionPwaProcessor);
     engine.publierTranscriptionPwaConnectee(valeur);
   }
 
+  // Clé de stockage, lue par app.js (renderTranscriptionDiagnostic) pour
+  // l'afficher dans le panneau admin — voir démarrerNavigateur,
+  // lancerReconnaissanceNavigateur. N'existe que pour le moteur
+  // "navigateur" : Gladia/AssemblyAI ont déjà leur propre canal de
+  // diagnostic, posé côté tablette (signaling.reportCaptionDebug), que ce
+  // moteur-ci n'a pas puisque rien n'est minté côté tablette pour lui (voir
+  // TranscriptionPwaMint.mint) — ce navigateur est la seule source qui sait
+  // ce qui lui arrive.
+  const CLÉ_DIAGNOSTIC_NAVIGATEUR = "transcriptionPwaNavigateurDiagnostic";
+  function signalerDiagnosticNavigateur(message) {
+    console.warn("[TranscriptionPwa]", message);
+    try {
+      localStorage.setItem(CLÉ_DIAGNOSTIC_NAVIGATEUR, message + " (" + new Date().toLocaleTimeString("fr-FR") + ")");
+    } catch (e) {}
+  }
+
   function construireUrlWebSocket(session) {
     if (session.moteur === "gladia") {
       // Déjà une URL wss:// complète et authentifiée (voir
@@ -424,12 +440,13 @@ registerProcessor("transcription-pwa-processor", TranscriptionPwaProcessor);
    */
   function démarrerNavigateur() {
     if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
-      console.error("[TranscriptionPwa] reconnaissance du navigateur indisponible dans ce navigateur — transcription PWA inactive pour cet appel.");
+      signalerDiagnosticNavigateur("reconnaissance du navigateur indisponible dans ce navigateur (API absente) — transcription PWA inactive pour cet appel.");
       return;
     }
     connexionEnCours = true;
     fermetureVoulue = false;
     moteurActuel = "navigateur";
+    signalerDiagnosticNavigateur("démarrage demandé");
     lancerReconnaissanceNavigateur();
   }
 
@@ -447,8 +464,10 @@ registerProcessor("transcription-pwa-processor", TranscriptionPwaProcessor);
    * — ce que Chrome fait de toute façon tout seul après chaque phrase même
    * en continuous=true (voir l'ancien commentaire ici), donc continuous=
    * false ne change rien pour l'usage normal, seulement pour ce blocage
-   * Android. Pas vérifié à nouveau sur le même appareil au moment
-   * d'écrire ceci — à confirmer par un nouveau test.
+   * Android. CONSTATÉ INSUFFISANT sur le même appareil Android (toujours
+   * rien) — la cause réelle de ce côté-là reste inconnue (voir
+   * signalerDiagnosticNavigateur : seul moyen de la voir sans brancher
+   * l'appareil).
    */
   function lancerReconnaissanceNavigateur() {
     const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -457,24 +476,50 @@ registerProcessor("transcription-pwa-processor", TranscriptionPwaProcessor);
     r.lang = "fr-FR";
     r.continuous = false;
     r.interimResults = true;
-    r.onstart = () => signalerConnectée(true);
+    // Dernier texte vu pour CET énoncé (avant un nouveau new Ctor()) et si un
+    // résultat déjà marqué final a déjà été republié pour lui — voir onend,
+    // qui force la finalisation si ce n'est pas déjà fait.
+    let dernierTexteÉnoncé = "";
+    let déjàFinalisé = false;
+    r.onstart = () => {
+      signalerConnectée(true);
+      signalerDiagnosticNavigateur("en écoute");
+    };
     r.onresult = (évt) => {
       for (let i = évt.resultIndex; i < évt.results.length; i++) {
         const résultat = évt.results[i];
         const texte = résultat[0] && résultat[0].transcript;
-        if (typeof texte === "string" && texte.trim()) republierTexte(texte, !!résultat.isFinal);
+        if (typeof texte !== "string" || !texte.trim()) continue;
+        dernierTexteÉnoncé = texte;
+        if (résultat.isFinal) déjàFinalisé = true;
+        republierTexte(texte, !!résultat.isFinal);
       }
     };
     r.onerror = (évt) => {
-      console.warn("[TranscriptionPwa] erreur reconnaissance navigateur :", évt.error);
+      // "no-speech"/"aborted" : la fin normale d'un énoncé ou de notre
+      // propre arrêt, pas une panne — seules les autres valent un
+      // diagnostic (voir la liste du spec Web Speech API).
+      if (évt.error !== "no-speech" && évt.error !== "aborted") {
+        signalerDiagnosticNavigateur("erreur reconnaissance navigateur : " + évt.error);
+      }
       if (évt.error === "not-allowed" || évt.error === "service-not-allowed") {
         // Micro refusé : s'acharner redemanderait la permission en boucle,
         // bien pire que de rester muet pour cet appel.
-        console.error("[TranscriptionPwa] micro refusé pour la reconnaissance du navigateur — transcription PWA arrêtée pour cet appel.");
         fermetureVoulue = true;
       }
     };
     r.onend = () => {
+      // Forcé plutôt que de se fier uniquement à isFinal : constaté en
+      // pratique qu'un énoncé peut se terminer (onend) sans qu'aucun de ses
+      // résultats n'ait jamais porté isFinal=true selon l'appareil/version —
+      // sans ce filet, ce texte ne rejoint JAMAIS « committed » côté
+      // tablette (voir RollingCaptionZone.submit), et la ligne précédente
+      // est effacée par la suivante au lieu de s'accumuler. Chaque session
+      // SpeechRecognition est de toute façon un énoncé fermé (continuous=
+      // false) : à sa fin, il n'y a plus rien d'autre à attendre pour lui.
+      if (!déjàFinalisé && dernierTexteÉnoncé.trim()) {
+        republierTexte(dernierTexteÉnoncé, true);
+      }
       signalerConnectée(false);
       if (fermetureVoulue || !connexionEnCours || moteurActuel !== "navigateur") return;
       setTimeout(() => {
@@ -485,7 +530,7 @@ registerProcessor("transcription-pwa-processor", TranscriptionPwaProcessor);
     try {
       r.start();
     } catch (e) {
-      console.warn("[TranscriptionPwa] reconnaissance navigateur : échec du démarrage :", e);
+      signalerDiagnosticNavigateur("échec du démarrage : " + e);
     }
   }
 

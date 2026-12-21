@@ -1860,6 +1860,17 @@ function renderTranscriptionDiagnostic() {
   const lines = [];
   if (lastCallDiagnostic) lines.push(`🛠️ Appel en cours : ${lastCallDiagnostic}`);
   if (lastDeviceDiagnostic) lines.push(`🛠️ Tablette : ${lastDeviceDiagnostic}`);
+  // Moteur "navigateur" seulement : rien ne passe par la tablette pour lui
+  // (voir TranscriptionPwaMint.mint), donc pas de diagnostic côté
+  // lastCallDiagnostic/lastDeviceDiagnostic ci-dessus pour ses propres
+  // pannes — transcription-pwa.js écrit directement ici (voir
+  // signalerDiagnosticNavigateur). En localStorage, pas en mémoire : lu
+  // même si l'appel est déjà terminé au moment d'ouvrir ce panneau.
+  let diagNavigateur = "";
+  try {
+    diagNavigateur = localStorage.getItem("transcriptionPwaNavigateurDiagnostic") || "";
+  } catch (e) {}
+  if (diagNavigateur) lines.push(`🧪 Reconnaissance du navigateur : ${diagNavigateur}`);
   els.transcriptionDiagnostic.textContent = lines.join("\n");
 }
 
@@ -1873,6 +1884,11 @@ function openAdmin() {
   if (unlocked) {
     loadUsage();
     démarrerÉcouteVignettes();
+    // Relit le diagnostic du moteur "navigateur" (localStorage) à chaque
+    // ouverture : pas seulement mis à jour en mémoire pendant un appel en
+    // cours (voir renderTranscriptionDiagnostic), on peut ouvrir ce
+    // panneau bien après la fin de l'appel qui a échoué.
+    renderTranscriptionDiagnostic();
   } else {
     els.adminPinInput.focus();
   }
