@@ -1197,3 +1197,32 @@ Nouvelle option dans le sélecteur de moteur d'appel du PWA admin
   `https://github.com/jmvfamilly-hash/Seniorvisio/releases/download/validation-apk-50650244251/seniorvisio-validation-val160.apk`
 - PWA (`validation`, commit `4211288`) : déploiement `seniorvisio-test`,
   run `50650239892`, succès — `https://seniorvisio-test.web.app`
+
+**Testé le jour même, résultat inattendu** : *« La transcription locale
+fonctionne bien sûr iPad et pas sur android »*. L'inverse de ce qui avait
+été écrit par précaution (Safari/iOS supposé ne pas avoir l'API — faux,
+elle l'a). Sur Android/Chrome : rien du tout, pas de message d'erreur
+visible, dans un onglet Chrome ordinaire (pas une installation sur
+l'écran d'accueil).
+
+Recherche faite sur ce symptôme précis (plusieurs sources indépendantes,
+forums, liste de diffusion W3C, bibliothèques tierces) : `continuous =
+true` sur la reconnaissance du navigateur est un défaut documenté
+d'Android Chrome — plus aucun évènement ne part après le tout premier
+énoncé, sans erreur visible, alors que Safari n'a pas ce défaut (autre
+implémentation). Corrigé : `continuous = false` dans
+`transcription-pwa.js` — ne change rien au comportement normal (Chrome
+referme de toute façon la reconnaissance après chaque phrase, même en
+continuous=true) sauf ce blocage. Corrigé au passage le commentaire
+« absente de Safari/iOS », qui était faux (`transcription-pwa.js`,
+`TranscriptionEngineChoice.kt`, `index.html`).
+
+**Vérifié par CI** : PWA (`validation`, commit `40b9364`) : déploiement
+`seniorvisio-test`, run `50813155032`, succès —
+`https://seniorvisio-test.web.app`. Côté Android, seul le commentaire
+corrigé (`claude/android-apk-debug-build-d3zwgj`, commit `ba5dac6`,
+aucun changement de comportement, pas de nouvel APK nécessaire).
+
+**Pas encore revérifié sur l'appareil Android qui a montré le problème** —
+à confirmer par un nouveau test avant de considérer ce moteur fiable sur
+Android.
