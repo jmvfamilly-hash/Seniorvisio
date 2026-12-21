@@ -572,6 +572,17 @@ class RollingCaptionZone(
         isDisplayed = true
         onDisplayChanged?.invoke()
         container.animate().alpha(1f).setDuration(FADE_MS).start()
+        // Reconstaté à chaque réapparition, pas seulement fiée au signal de
+        // rotation (scrollView.addOnLayoutChangeListener) : l'activité
+        // d'appel survit à une rotation (configChanges dans le manifeste),
+        // donc la taille de police en cours est celle d'AVANT la rotation —
+        // juste si la zone était déjà à la bonne taille à ce moment-là. Deux
+        // rotations de suite (portrait puis retour paysage, constaté en
+        // usage réel) peuvent laisser une police bien trop grande si l'un
+        // des deux évènements de mise en page n'a pas correctement recalé —
+        // ce réaffirme la bonne taille dès que du texte réapparaît, plutôt
+        // que de ne la corriger qu'à la prochaine rotation.
+        fitTextToVisibleLines()
     }
 
     /**
