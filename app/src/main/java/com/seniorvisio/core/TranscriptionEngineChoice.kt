@@ -64,12 +64,12 @@ enum class TranscriptionEngineChoice(
      * (SpeechRecognition / webkitSpeechRecognition), pour un appel
      * uniquement — voir TranscriptionPwaMint.mint,
      * web-caller/transcription-pwa.js. Gratuite (aucun jeton à minter,
-     * aucun appel réseau côté tablette) mais absente de Safari/iOS (aucun
-     * repli automatique : le PWA le signale et l'appel reste sans
-     * sous-titres côté aidant si ce navigateur est choisi là-bas) et non
-     * éprouvée en pratique pendant un appel WebRTC réel — jamais incluse
-     * dans AUTO pour cette raison, seulement choisissable explicitement
-     * par l'administrateur.
+     * aucun appel réseau côté tablette). Confirmée fonctionnelle sur iPad/
+     * Safari ; un premier essai sur Android/Chrome n'a rien donné du tout
+     * (continuous=true, qui coupe tout évènement sur Android après le
+     * premier énoncé — corrigé côté PWA, pas encore revérifié en situation
+     * réelle). Jamais incluse dans AUTO pour cette raison, seulement
+     * choisissable explicitement par l'administrateur.
      */
     NAVIGATEUR("navigateur", "Reconnaissance du navigateur (gratuite, Chrome seulement, expérimentale)");
 
